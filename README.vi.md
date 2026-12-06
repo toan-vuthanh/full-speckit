@@ -181,6 +181,11 @@ Bản `major` cần `-AllowMajor`, bản `breaking` cần `-AllowBreaking`. Chi 
 - Không commit token, password, file `.env` hoặc thư mục secrets.
 - Không đưa credential vào `CLAUDE.md`, `AGENTS.md`, Copilot instructions hoặc Agent Skills.
 - Kiểm tra policy AI, MCP, license extension và data residency của từng khách hàng trước khi áp dụng.
+- Báo lỗ hổng bảo mật một cách riêng tư theo [SECURITY.md](SECURITY.md), không mở issue công khai.
+
+## Đóng góp
+
+Issue và pull request bằng tiếng Việt hoặc tiếng Anh đều được. Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết các bước kiểm tra trước khi gửi PR.
 
 ## License
 

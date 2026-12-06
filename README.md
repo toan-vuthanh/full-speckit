@@ -139,6 +139,12 @@ automatic rollback; `-AllowMajor` / `-AllowBreaking` for riskier bumps) and buil
 - Never commit tokens, passwords, `.env` files or secrets folders.
 - Keep credentials out of `CLAUDE.md`, `AGENTS.md`, Copilot instructions and Agent Skills.
 - Check each customer's AI, MCP, extension-license and data-residency policies before rollout.
+- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## Contributing
+
+Issues and pull requests are welcome in English or Vietnamese. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the checks to run before opening a pull request.
 
 ## License
 

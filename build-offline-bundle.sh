@@ -159,6 +159,14 @@ new_offline_zip() {
   fi
   find "$staging" \( -name __pycache__ -o -name .pytest_cache \) -type d -prune -exec rm -rf {} +
   find "$staging" -name .DS_Store -type f -delete
+  # Bash scripts with CRLF fail on macOS/Linux (happens when files are copied outside Git).
+  # The downloaded payload (vendor/offline*) is upstream's and is skipped.
+  local crlf
+  crlf="$(cd "$staging" && find . -path './vendor/offline*' -prune -o -name '*.sh' -type f -exec grep -l $'\r' {} + || true)"
+  if [[ -n "$crlf" ]]; then
+    rm -rf -- "$staging"
+    die "CRLF line endings in shell scripts (re-checkout them from Git):"$'\n'"$crlf"
+  fi
   # Windows CPython debug symbols: not needed at runtime (python/ is not checksummed).
   find "$staging/vendor" -name '*.pdb' -type f -delete 2>/dev/null || true
   # -y keeps the interpreter's relative symlinks; -X drops macOS extended attributes.
