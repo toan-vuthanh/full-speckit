@@ -1,0 +1,74 @@
+schema_version: "1.0"
+
+bundle:
+  id: full-speckit-new-project
+  name: "Full Speckit - new-project"
+  version: "4.0.0"
+  role: greenfield-delivery
+  description: "Greenfield delivery with architecture, security review and GitHub tracking, plus the governance preset and the delivery, bugfix and assess workflows."
+  author: Toan Vu
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4.5"
+  tools:
+    - git
+  mcp:
+    - github
+
+provides:
+  extensions:
+    - id: doctor
+      version: "1.0.0"
+    - id: discovery
+      version: "0.2.0"
+    - id: arch
+      version: "1.2.2"
+    - id: github-issues
+      version: "1.0.0"
+    - id: tinyspec
+      version: "1.0.0"
+    - id: verify
+      version: "1.0.3"
+    - id: qa
+      version: "1.0.0"
+    - id: security-review
+      version: "1.6.1"
+    - id: pr-bridge
+      version: "1.0.0"
+    - id: ci-guard
+      version: "1.0.0"
+    - id: token-analyzer
+      version: "0.1.0"
+    - id: roadmap
+      version: "0.1.1"
+    - id: scope
+      version: "1.0.0"
+    - id: orchestrator
+      version: "1.0.0"
+    - id: refine
+      version: "1.0.0"
+    - id: bug
+      version: "1.0.2"
+    - id: assess
+      version: "1.0.2"
+    - id: github
+      version: "1.0.6"
+  presets:
+    - id: full-speckit-governance
+      version: "1.0.0"
+      priority: 20
+      strategy: append
+  workflows:
+    - id: full-speckit-delivery
+      version: "1.1.0"
+    - id: bugfix
+      version: "1.0.1"
+    - id: assess
+      version: "1.0.0"
+
+tags:
+  - full-speckit
+  - new-project
+  - greenfield
+  - github

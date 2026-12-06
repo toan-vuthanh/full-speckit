@@ -1,0 +1,8 @@
+# Small teams and short delivery cycles.
+doctor
+discovery
+tinyspec
+verify
+qa
+pr-bridge
+bug

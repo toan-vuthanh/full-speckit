@@ -1,0 +1,19 @@
+# Greenfield product delivery with architecture, governance, and quality gates.
+doctor
+discovery
+arch
+github-issues
+tinyspec
+verify
+qa
+security-review
+pr-bridge
+ci-guard
+token-analyzer
+roadmap
+scope
+orchestrator
+refine
+bug
+assess
+github

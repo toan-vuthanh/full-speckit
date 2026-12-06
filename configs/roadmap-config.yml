@@ -1,0 +1,17 @@
+roadmap:
+  path: ".specify/memory/roadmap.md"
+
+adr:
+  dir: "docs/adr/"
+
+prd:
+  globs:
+    - "**/prd*.md"
+    - "**/PRD*.md"
+    - "**/prd-intake.yaml"
+    - "**/product-spec.md"
+    - "docs/product/**/*.md"
+
+report:
+  max_findings: 50
+

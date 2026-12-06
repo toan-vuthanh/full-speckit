@@ -1,0 +1,19 @@
+# Jira-driven support and maintenance workflow.
+doctor
+discovery
+brownfield
+bugfix
+ripple
+tinyspec
+verify
+qa
+security-review
+pr-bridge
+ci-guard
+jira
+token-analyzer
+roadmap
+scope
+orchestrator
+refine
+bug

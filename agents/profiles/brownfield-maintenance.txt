@@ -1,0 +1,11 @@
+# Agents installed with the brownfield-maintenance profile.
+speckit-flow-brownfield-maintenance
+speckit-role-pm
+speckit-role-po-ba
+speckit-role-sa
+speckit-role-be
+speckit-role-fe
+speckit-role-fs
+speckit-role-qc
+speckit-role-do
+speckit-role-sp

@@ -1,0 +1,16 @@
+# Agents installed with the full-governed profile: orchestrator, every flow agent and every role agent.
+speckit-flow-orchestrator
+speckit-flow-full-governed
+speckit-flow-lean-delivery
+speckit-flow-new-project
+speckit-flow-brownfield-maintenance
+speckit-flow-jira-support
+speckit-role-pm
+speckit-role-po-ba
+speckit-role-sa
+speckit-role-be
+speckit-role-fe
+speckit-role-fs
+speckit-role-qc
+speckit-role-do
+speckit-role-sp

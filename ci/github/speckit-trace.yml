@@ -1,0 +1,35 @@
+# Full Speckit: requirement traceability and spec/code drift check for pull requests.
+# Copy to .github/workflows/speckit-trace.yml in the project. Remove --strict to report
+# untested requirements and code-without-spec changes as warnings instead of errors.
+name: speckit-trace
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Trace check
+        run: python .specify/full-speckit/trace.py check --base "origin/${{ github.base_ref }}" --strict
+      - name: Evidence for changed features
+        if: always()
+        run: |
+          for feature in $(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- specs | cut -d/ -f2 | sort -u); do
+            [ -f "specs/$feature/spec.md" ] && python .specify/full-speckit/trace.py evidence "$feature"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speckit-evidence
+          path: .specify/trace/
+          if-no-files-found: ignore

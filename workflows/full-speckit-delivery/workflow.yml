@@ -1,0 +1,138 @@
+schema_version: "1.0"
+workflow:
+  id: "full-speckit-delivery"
+  name: "Full Speckit Delivery"
+  version: "1.1.0"
+  author: "Toan Vu"
+  description: "Runs specify, plan, tasks, analyze and implement with human review gates. Named slots are filled per profile by the full-speckit-profile overlay."
+
+requires:
+  speckit_version: ">=1.4.5"
+  integrations:
+    # Advisory hint only: every command below is a core Spec Kit command, and
+    # profile overlays add extension commands installed by the same profile.
+    any:
+      - "claude"
+      - "copilot"
+      - "codex"
+
+inputs:
+  spec:
+    type: string
+    required: true
+    prompt: "Describe the feature to deliver"
+  integration:
+    type: string
+    default: "auto"
+    prompt: "Integration to use ('auto' uses the project's initialized integration)"
+  review_spec_verdict:
+    type: string
+    default: ""
+  review_plan_verdict:
+    type: string
+    default: ""
+  review_tasks_verdict:
+    type: string
+    default: ""
+  review_quality_verdict:
+    type: string
+    default: ""
+
+steps:
+  - id: specify
+    command: speckit.specify
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: check-spec
+    type: shell
+    # Agents denied a tool still exit 0; stop here when the artifact is missing.
+    run: "python3 .specify/workflows/full-speckit-delivery/check_artifacts.py spec || py -3 .specify/workflows/full-speckit-delivery/check_artifacts.py spec || python .specify/workflows/full-speckit-delivery/check_artifacts.py spec"
+
+  - id: post-specify
+    type: slot
+    name: "After specify: scope and estimate"
+
+  - id: review-spec
+    type: gate
+    verdict_input: review_spec_verdict
+    message: "Review spec.md (requirements, acceptance scenarios, Definition of Ready) before planning."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: plan
+    command: speckit.plan
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: check-plan
+    type: shell
+    # Agents denied a tool still exit 0; stop here when the artifact is missing.
+    run: "python3 .specify/workflows/full-speckit-delivery/check_artifacts.py plan || py -3 .specify/workflows/full-speckit-delivery/check_artifacts.py plan || python .specify/workflows/full-speckit-delivery/check_artifacts.py plan"
+
+  - id: post-plan
+    type: slot
+    name: "After plan: architecture and security review"
+
+  - id: review-plan
+    type: gate
+    verdict_input: review_plan_verdict
+    message: "Review plan.md and its review findings before generating tasks."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: tasks
+    command: speckit.tasks
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: analyze
+    command: speckit.analyze
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: check-tasks
+    type: shell
+    # Agents denied a tool still exit 0; stop here when the artifact is missing.
+    run: "python3 .specify/workflows/full-speckit-delivery/check_artifacts.py tasks || py -3 .specify/workflows/full-speckit-delivery/check_artifacts.py tasks || python .specify/workflows/full-speckit-delivery/check_artifacts.py tasks"
+
+  - id: post-tasks
+    type: slot
+    name: "After tasks: security and compliance checks"
+
+  - id: review-tasks
+    type: gate
+    verdict_input: review_tasks_verdict
+    message: "Review tasks.md and the analyze report. Resolve CRITICAL findings before implementation."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: implement
+    command: speckit.implement
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: check-implement
+    type: shell
+    # Agents denied a tool still exit 0; stop here when the artifact is missing.
+    run: "python3 .specify/workflows/full-speckit-delivery/check_artifacts.py implement || py -3 .specify/workflows/full-speckit-delivery/check_artifacts.py implement || python .specify/workflows/full-speckit-delivery/check_artifacts.py implement"
+
+  - id: post-implement
+    type: slot
+    name: "After implement: verification, QA and security"
+
+  - id: review-quality
+    type: gate
+    verdict_input: review_quality_verdict
+    message: "Review verification, QA and security evidence before preparing the delivery."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: delivery
+    type: slot
+    name: "Delivery: pull request and compliance report"

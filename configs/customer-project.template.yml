@@ -1,0 +1,23 @@
+customer:
+  name: "{{CUSTOMER_NAME}}"
+  project: "{{PROJECT_NAME}}"
+  delivery_model: "{{DELIVERY_MODEL}}"
+
+spec_kit:
+  profile: "{{PROFILE}}"
+  owner: "{{SPEC_OWNER}}"
+  reviewers: []
+
+traceability:
+  issue_system: "jira"
+  project_key: "{{JIRA_PROJECT_KEY}}"
+  require_issue_in_branch: true
+  require_issue_in_pull_request: true
+
+quality_gates:
+  require_spec: true
+  require_plan: true
+  require_tasks: true
+  require_verification: true
+  require_security_review: true
+

@@ -1,0 +1,108 @@
+schema_version: "1.0"
+
+bundle:
+  id: full-speckit-customer-starter-multi-agent
+  name: Full Speckit Starter - Multi Agent
+  version: "4.0.0"
+  role: customer-delivery
+  description: Reproducible Spec Kit stack for Claude Code, GitHub Copilot, and Codex customer-delivery projects.
+  author: Toan Vu
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4.5"
+  tools:
+    - git
+  mcp:
+    - atlassian
+    - github
+
+provides:
+  extensions:
+    - id: doctor
+      version: "1.0.0"
+    - id: discovery
+      version: "0.2.0"
+    - id: arch
+      version: "1.2.2"
+    - id: brownfield
+      version: "1.0.0"
+    - id: bugfix
+      version: "1.1.0"
+    - id: ripple
+      version: "1.1.0"
+    - id: github-issues
+      version: "1.0.0"
+    - id: tinyspec
+      version: "1.0.0"
+    - id: verify
+      version: "1.0.3"
+    - id: qa
+      version: "1.0.0"
+    - id: security-review
+      version: "1.6.1"
+    - id: pr-bridge
+      version: "1.0.0"
+    - id: ci-guard
+      version: "1.0.0"
+    - id: jira
+      version: "3.0.0"
+    - id: token-analyzer
+      version: "0.1.0"
+    - id: roadmap
+      version: "0.1.1"
+    - id: scope
+      version: "1.0.0"
+    - id: orchestrator
+      version: "1.0.0"
+    - id: refine
+      version: "1.0.0"
+    - id: bug
+      version: "1.0.2"
+    - id: assess
+      version: "1.0.2"
+    - id: github
+      version: "1.0.6"
+
+tags:
+  - full-speckit
+  - customer-delivery
+  - greenfield
+  - brownfield
+  - maintenance
+  - jira
+  - governance
+  - multi-agent
+  - claude-code
+  - github-copilot
+  - codex
+
+x-full-speckit:
+  default_profile: full-governed
+  default_integration: codex
+  brand: Full Speckit
+  skill_namespace: speckit
+  supported_integrations:
+    - claude
+    - copilot
+    - codex
+  bootstrap:
+    windows: bootstrap.ps1
+    macos: bootstrap.sh
+    prerequisites_lock: prerequisites.lock.json
+  profiles:
+    - lean-delivery
+    - new-project
+    - brownfield-maintenance
+    - jira-support
+    - full-governed
+  installer_lock: extensions.lock.json
+  agents:
+    definitions: agents/definitions
+    profile_lists: agents/profiles
+    installer: agents/install-agents.ps1
+  harness:
+    defaults: harness/harness.json
+    hook: harness/hooks/harness_hook.py
+    project_overrides: .specify/harness/overrides.json
+  auto_execute_hooks: true

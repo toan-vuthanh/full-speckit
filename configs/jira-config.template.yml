@@ -1,0 +1,33 @@
+# Project-local configuration. Credentials must never be stored here.
+mcp_server: "{{MCP_SERVER_NAME}}"
+
+project:
+  key: "{{JIRA_PROJECT_KEY}}"
+
+mapping:
+  spec_artifact: "Epic"
+  phase_artifact: "Story"
+  task_artifact: "Task"
+  relationships:
+    spec_phase: "Epic Link"
+    phase_task: "Relates"
+    spec_task: "Epic Link"
+
+defaults:
+  spec:
+    labels: ["spec-kit"]
+    custom_fields: {}
+  phase:
+    labels: ["spec-kit"]
+    custom_fields: {}
+  task:
+    labels: ["spec-kit"]
+    custom_fields: {}
+
+field_mappings: {}
+
+status_mapping:
+  completed: "Done"
+  pending: "To Do"
+  in_progress: "In Progress"
+

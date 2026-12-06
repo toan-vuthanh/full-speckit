@@ -1,0 +1,37 @@
+schema_version: "1.0"
+
+preset:
+  id: "full-speckit-governance"
+  name: "Full Speckit Governance"
+  version: "1.0.0"
+  description: "Appends requirement traceability, Definition of Ready, quality gates and Definition of Done to the spec, plan and tasks templates."
+  author: "Toan Vu"
+  license: "MIT"
+
+requires:
+  speckit_version: ">=1.4.5"
+
+provides:
+  templates:
+    - type: "template"
+      name: "spec-template"
+      file: "templates/spec-governance.md"
+      description: "Requirement traceability and Definition of Ready"
+      strategy: "append"
+
+    - type: "template"
+      name: "plan-template"
+      file: "templates/plan-governance.md"
+      description: "Requirement coverage and planning quality gates"
+      strategy: "append"
+
+    - type: "template"
+      name: "tasks-template"
+      file: "templates/tasks-governance.md"
+      description: "Task traceability and Definition of Done"
+      strategy: "append"
+
+tags:
+  - "full-speckit"
+  - "governance"
+  - "traceability"

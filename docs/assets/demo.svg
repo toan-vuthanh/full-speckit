@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="909" height="568" viewBox="0 0 909 568" role="img" aria-label="Full Speckit demo: offline install, gated delivery of a sample feature, tests, traceability and drift detection">
+<title>Full Speckit demo</title>
+<style>
+text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:13px;fill:#c9d1d9;white-space:pre}
+#scroll{animation:scroll 37.87s steps(1,end) infinite}
+#curtain{animation:curtain 37.87s steps(1,end) infinite}
+@keyframes scroll{0%{transform:translateY(0px)}1.584%{transform:translateY(0px)}2.324%{transform:translateY(0px)}5.228%{transform:translateY(0px)}11.038%{transform:translateY(0px)}11.777%{transform:translateY(0px)}12.517%{transform:translateY(0px)}13.256%{transform:translateY(0px)}16.161%{transform:translateY(0px)}16.900%{transform:translateY(0px)}17.639%{transform:translateY(0px)}19.092%{transform:translateY(0px)}19.831%{transform:translateY(0px)}21.943%{transform:translateY(0px)}22.683%{transform:translateY(0px)}23.422%{transform:translateY(0px)}24.875%{transform:translateY(0px)}25.614%{transform:translateY(0px)}27.726%{transform:translateY(0px)}28.466%{transform:translateY(0px)}29.205%{transform:translateY(0px)}30.658%{transform:translateY(0px)}31.397%{transform:translateY(0px)}33.509%{transform:translateY(0px)}34.249%{transform:translateY(0px)}34.988%{transform:translateY(0px)}35.727%{transform:translateY(0px)}36.467%{transform:translateY(0px)}37.206%{transform:translateY(0px)}37.946%{transform:translateY(0px)}38.685%{transform:translateY(0px)}40.137%{transform:translateY(-17px)}40.877%{transform:translateY(-34px)}42.989%{transform:translateY(-51px)}43.729%{transform:translateY(-68px)}46.633%{transform:translateY(-85px)}48.086%{transform:translateY(-102px)}48.825%{transform:translateY(-119px)}49.564%{transform:translateY(-136px)}50.304%{transform:translateY(-153px)}53.208%{transform:translateY(-170px)}54.661%{transform:translateY(-187px)}55.400%{transform:translateY(-204px)}56.852%{transform:translateY(-221px)}57.592%{transform:translateY(-238px)}58.331%{transform:translateY(-255px)}59.071%{transform:translateY(-272px)}59.810%{transform:translateY(-289px)}60.549%{transform:translateY(-306px)}61.289%{transform:translateY(-323px)}62.028%{transform:translateY(-340px)}63.480%{transform:translateY(-357px)}64.220%{transform:translateY(-374px)}64.959%{transform:translateY(-391px)}67.864%{transform:translateY(-408px)}68.603%{transform:translateY(-425px)}69.342%{transform:translateY(-442px)}70.795%{transform:translateY(-459px)}71.534%{transform:translateY(-476px)}72.274%{transform:translateY(-493px)}73.013%{transform:translateY(-510px)}73.752%{transform:translateY(-527px)}74.492%{transform:translateY(-544px)}77.396%{transform:translateY(-561px)}78.136%{transform:translateY(-578px)}100%{transform:translateY(-578px)}}
+@keyframes curtain{0%{transform:translateY(0px)}1.584%{transform:translateY(17px)}2.324%{transform:translateY(34px)}5.228%{transform:translateY(51px)}11.038%{transform:translateY(68px)}11.777%{transform:translateY(85px)}12.517%{transform:translateY(102px)}13.256%{transform:translateY(119px)}16.161%{transform:translateY(136px)}16.900%{transform:translateY(153px)}17.639%{transform:translateY(170px)}19.092%{transform:translateY(187px)}19.831%{transform:translateY(204px)}21.943%{transform:translateY(221px)}22.683%{transform:translateY(238px)}23.422%{transform:translateY(255px)}24.875%{transform:translateY(272px)}25.614%{transform:translateY(289px)}27.726%{transform:translateY(306px)}28.466%{transform:translateY(323px)}29.205%{transform:translateY(340px)}30.658%{transform:translateY(357px)}31.397%{transform:translateY(374px)}33.509%{transform:translateY(391px)}34.249%{transform:translateY(408px)}34.988%{transform:translateY(425px)}35.727%{transform:translateY(442px)}36.467%{transform:translateY(459px)}37.206%{transform:translateY(476px)}37.946%{transform:translateY(493px)}38.685%{transform:translateY(510px)}40.137%{transform:translateY(510px)}40.877%{transform:translateY(510px)}42.989%{transform:translateY(510px)}43.729%{transform:translateY(510px)}46.633%{transform:translateY(510px)}48.086%{transform:translateY(510px)}48.825%{transform:translateY(510px)}49.564%{transform:translateY(510px)}50.304%{transform:translateY(510px)}53.208%{transform:translateY(510px)}54.661%{transform:translateY(510px)}55.400%{transform:translateY(510px)}56.852%{transform:translateY(510px)}57.592%{transform:translateY(510px)}58.331%{transform:translateY(510px)}59.071%{transform:translateY(510px)}59.810%{transform:translateY(510px)}60.549%{transform:translateY(510px)}61.289%{transform:translateY(510px)}62.028%{transform:translateY(510px)}63.480%{transform:translateY(510px)}64.220%{transform:translateY(510px)}64.959%{transform:translateY(510px)}67.864%{transform:translateY(510px)}68.603%{transform:translateY(510px)}69.342%{transform:translateY(510px)}70.795%{transform:translateY(510px)}71.534%{transform:translateY(510px)}72.274%{transform:translateY(510px)}73.013%{transform:translateY(510px)}73.752%{transform:translateY(510px)}74.492%{transform:translateY(510px)}77.396%{transform:translateY(510px)}78.136%{transform:translateY(510px)}100%{transform:translateY(510px)}}
+</style>
+<rect width="909" height="568" rx="8" fill="#0d1117"/>
+<rect width="909" height="30" rx="8" fill="#161b22"/><rect y="22" width="909" height="8" fill="#161b22"/>
+<circle cx="18" cy="15" r="6" fill="#ff5f57"/><circle cx="38" cy="15" r="6" fill="#febc2e"/><circle cx="58" cy="15" r="6" fill="#28c840"/>
+<text x="454.5" y="19" text-anchor="middle" style="fill:#8b949e">bash examples/run-demo.sh</text>
+<svg x="16" y="44" width="877" height="510">
+<g id="scroll">
+<text y="30"><tspan style="fill:#79c0ff;font-weight:700">== 1. Install Full Speckit (--offline, profile full-governed, claude) ==</tspan></text>
+<text y="47"><tspan style="fill:#7ee787">$ bash install.sh --target . --profile full-governed --integration claude --force --offline</tspan></text>
+<text y="64"><tspan style="fill:#e3b341">skipped (online-only, not redistributed): doctor, orchestrator</tspan></text>
+<text y="81"><tspan style="fill:#7ee787">installed in 46s:</tspan><tspan> 20 extensions, 15 agents, 91 skills</tspan></text>
+<text y="115"><tspan style="fill:#79c0ff;font-weight:700">== 2. Deliver feature 001 through the gated workflow (replayed) ==</tspan></text>
+<text y="132"><tspan style="font-weight:700">specify</tspan></text>
+<text y="149"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001: specify - meeting room booking spec (FR-001..FR-006)</tspan></text>
+<text y="166"><tspan style="fill:#7ee787">$ python3 .specify/workflows/full-speckit-delivery/check_artifacts.py spec</tspan></text>
+<text y="183"><tspan>full-speckit-delivery: spec artifact OK (specs/001-room-booking)</tspan></text>
+<text y="200"><tspan style="fill:#e3b341">[gate] review-spec: the run pauses for human review -&gt; approve</tspan></text>
+<text y="217"><tspan style="font-weight:700">plan</tspan></text>
+<text y="234"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001: plan - design, research, data model, CLI contract</tspan></text>
+<text y="251"><tspan style="fill:#7ee787">$ python3 .specify/workflows/full-speckit-delivery/check_artifacts.py plan</tspan></text>
+<text y="268"><tspan>full-speckit-delivery: plan artifact OK (specs/001-room-booking)</tspan></text>
+<text y="285"><tspan style="fill:#e3b341">[gate] review-plan: the run pauses for human review -&gt; approve</tspan></text>
+<text y="302"><tspan style="font-weight:700">tasks + analyze</tspan></text>
+<text y="319"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001: tasks - T001..T015 with requirement IDs</tspan></text>
+<text y="336"><tspan style="fill:#7ee787">$ python3 .specify/workflows/full-speckit-delivery/check_artifacts.py tasks</tspan></text>
+<text y="353"><tspan>full-speckit-delivery: tasks artifact OK (specs/001-room-booking)</tspan></text>
+<text y="370"><tspan style="fill:#e3b341">[gate] review-tasks: the run pauses for human review -&gt; approve</tspan></text>
+<text y="387"><tspan style="font-weight:700">implement</tspan></text>
+<text y="404"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001 T001 T002: project skeleton and README</tspan></text>
+<text y="421"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001 T003 T004: booking model and atomic JSON store</tspan></text>
+<text y="438"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001 T005 T006 T010: tests first for US1 and US2</tspan></text>
+<text y="455"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001 T007 T008 T011 T012: rules and booking service</tspan></text>
+<text y="472"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001 T009 T013: book, list and cancel commands</tspan></text>
+<text y="489"><tspan>  </tspan><tspan style="opacity:.6">commit</tspan><tspan> 001 T014 T015: end-to-end CLI test, tasks done</tspan></text>
+<text y="506"><tspan style="fill:#7ee787">$ python3 .specify/workflows/full-speckit-delivery/check_artifacts.py implement</tspan></text>
+<text y="523"><tspan>full-speckit-delivery: implement artifact OK (specs/001-room-booking)</tspan></text>
+<text y="540"><tspan style="fill:#e3b341">[gate] review-quality: the run pauses for human review -&gt; approve</tspan></text>
+<text y="574"><tspan style="fill:#79c0ff;font-weight:700">== 3. Tests ==</tspan></text>
+<text y="591"><tspan style="fill:#7ee787">$ python3 -m unittest discover -s tests</tspan></text>
+<text y="608"><tspan>Ran 20 tests in 0.054s</tspan></text>
+<text y="625"><tspan>OK</tspan></text>
+<text y="659"><tspan style="fill:#79c0ff;font-weight:700">== 4. Traceability: requirement -&gt; task -&gt; test -&gt; commit ==</tspan></text>
+<text y="676"><tspan style="fill:#7ee787">$ python3 .specify/full-speckit/trace.py check --strict</tspan></text>
+<text y="693"><tspan>[trace] 1 feature(s): 0 error(s), 0 warning(s)</tspan></text>
+<text y="710"><tspan style="fill:#7ee787">$ python3 .specify/full-speckit/trace.py build</tspan></text>
+<text y="727"><tspan>  Req     Tasks                          Done  Commits  Tests</tspan></text>
+<text y="744"><tspan>  FR-001  T003, T006, T008, T009, T014   5/5   5        test_cli.py, test_service.py</tspan></text>
+<text y="761"><tspan>  FR-002  T005, T006, T007, T008         4/4   2        test_rules.py, test_service.py</tspan></text>
+<text y="778"><tspan>  FR-003  T005, T007                     2/2   2        test_rules.py</tspan></text>
+<text y="795"><tspan>  FR-004  T010, T011, T013, T014         4/4   4        test_cli.py, test_service.py</tspan></text>
+<text y="812"><tspan>  FR-005  T010, T012, T013, T014         4/4   4        test_cli.py, test_service.py</tspan></text>
+<text y="829"><tspan>  FR-006  T004, T006, T008               3/3   3        test_service.py, test_store.py</tspan></text>
+<text y="846"><tspan style="fill:#7ee787">$ python3 .specify/full-speckit/trace.py evidence 001-room-booking</tspan></text>
+<text y="863"><tspan>[trace] evidence -&gt; .specify/trace/evidence/001-room-booking.md</tspan></text>
+<text y="897"><tspan style="fill:#79c0ff;font-weight:700">== 5. Drift: a requirement nobody planned ==</tspan></text>
+<text y="914"><tspan>Someone adds FR-007 to spec.md without updating tasks.md:</tspan></text>
+<text y="931"><tspan>  </tspan><tspan style="opacity:.6">- **FR-007**: System MUST email a reminder 10 minutes before a booking starts.</tspan></text>
+<text y="948"><tspan style="fill:#7ee787">$ python3 .specify/full-speckit/trace.py check --strict</tspan></text>
+<text y="965"><tspan>ERROR    requirement-uncovered    [001-room-booking] FR-007 is not referenced by any task in tasks.md</tspan></text>
+<text y="982"><tspan>ERROR    requirement-untested     [001-room-booking] FR-007 has no test that mentions it (use '001:FR-007')</tspan></text>
+<text y="999"><tspan>[trace] 1 feature(s): 2 error(s), 0 warning(s)</tspan></text>
+<text y="1016"><tspan style="fill:#ff7b72">exit 1: CI blocks this pull request until FR-007 has a task and a test</tspan></text>
+<text y="1050"><tspan style="fill:#79c0ff;font-weight:700">== Done ==</tspan></text>
+<text y="1067"><tspan>Demo project: /tmp/demo/room-booking</tspan></text>
+<text y="1084"><tspan>Evidence:     /tmp/demo/room-booking/.specify/trace/evidence/001-room-booking.md</tspan></text>
+</g>
+<rect id="curtain" width="100%" height="1598" fill="#0d1117"/>
+</svg>
+</svg>

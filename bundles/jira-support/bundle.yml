@@ -1,0 +1,72 @@
+schema_version: "1.0"
+
+bundle:
+  id: full-speckit-jira-support
+  name: "Full Speckit - jira-support"
+  version: "4.0.0"
+  role: jira-support
+  description: "Ticket-driven support with Jira traceability, plus the governance preset and the delivery and bugfix workflows."
+  author: Toan Vu
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4.5"
+  tools:
+    - git
+  mcp:
+    - atlassian
+
+provides:
+  extensions:
+    - id: doctor
+      version: "1.0.0"
+    - id: discovery
+      version: "0.2.0"
+    - id: brownfield
+      version: "1.0.0"
+    - id: bugfix
+      version: "1.1.0"
+    - id: ripple
+      version: "1.1.0"
+    - id: tinyspec
+      version: "1.0.0"
+    - id: verify
+      version: "1.0.3"
+    - id: qa
+      version: "1.0.0"
+    - id: security-review
+      version: "1.6.1"
+    - id: pr-bridge
+      version: "1.0.0"
+    - id: ci-guard
+      version: "1.0.0"
+    - id: jira
+      version: "3.0.0"
+    - id: token-analyzer
+      version: "0.1.0"
+    - id: roadmap
+      version: "0.1.1"
+    - id: scope
+      version: "1.0.0"
+    - id: orchestrator
+      version: "1.0.0"
+    - id: refine
+      version: "1.0.0"
+    - id: bug
+      version: "1.0.2"
+  presets:
+    - id: full-speckit-governance
+      version: "1.0.0"
+      priority: 20
+      strategy: append
+  workflows:
+    - id: full-speckit-delivery
+      version: "1.1.0"
+    - id: bugfix
+      version: "1.0.1"
+
+tags:
+  - full-speckit
+  - jira-support
+  - jira
+  - support

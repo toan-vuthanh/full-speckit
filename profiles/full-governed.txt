@@ -1,0 +1,23 @@
+# Complete governed delivery profile.
+doctor
+discovery
+arch
+brownfield
+bugfix
+ripple
+github-issues
+tinyspec
+verify
+qa
+security-review
+pr-bridge
+ci-guard
+jira
+token-analyzer
+roadmap
+scope
+orchestrator
+refine
+bug
+assess
+github

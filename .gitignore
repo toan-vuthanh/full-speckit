@@ -1,0 +1,24 @@
+# Never commit credentials or generated installer state.
+*.env
+*.token
+secrets/
+.install-cache/
+install-report.json
+
+__pycache__/
+
+# Maintainer upgrade backups.
+.upgrade-backup/
+
+# Offline payload (built by build-offline-bundle.ps1; shipped only inside the offline zip).
+vendor/offline/
+vendor/offline-macos/
+dist/
+
+# OS / editor noise.
+.DS_Store
+Thumbs.db
+.pytest_cache/
+
+# Sample project runtime data.
+examples/**/bookings.json

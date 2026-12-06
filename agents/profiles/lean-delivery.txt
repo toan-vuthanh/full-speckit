@@ -1,0 +1,11 @@
+# Agents installed with the lean-delivery profile.
+speckit-flow-lean-delivery
+speckit-role-pm
+speckit-role-po-ba
+speckit-role-sa
+speckit-role-be
+speckit-role-fe
+speckit-role-fs
+speckit-role-qc
+speckit-role-do
+speckit-role-sp

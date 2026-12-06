@@ -1,0 +1,42 @@
+schema_version: "1.0"
+
+bundle:
+  id: full-speckit-lean-delivery
+  name: "Full Speckit - lean-delivery"
+  version: "4.0.0"
+  role: lean-delivery
+  description: "Minimal delivery for small changes: tinyspec, verify, QA and PR, plus the delivery and bugfix workflows."
+  author: Toan Vu
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4.5"
+  tools:
+    - git
+
+provides:
+  extensions:
+    - id: doctor
+      version: "1.0.0"
+    - id: discovery
+      version: "0.2.0"
+    - id: tinyspec
+      version: "1.0.0"
+    - id: verify
+      version: "1.0.3"
+    - id: qa
+      version: "1.0.0"
+    - id: pr-bridge
+      version: "1.0.0"
+    - id: bug
+      version: "1.0.2"
+  workflows:
+    - id: full-speckit-delivery
+      version: "1.1.0"
+    - id: bugfix
+      version: "1.0.1"
+
+tags:
+  - full-speckit
+  - lean-delivery
+  - lean

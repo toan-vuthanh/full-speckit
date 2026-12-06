@@ -1,0 +1,9 @@
+001: specify - meeting room booking spec (FR-001..FR-006)	specs/001-room-booking/spec.md
+001: plan - design, research, data model, CLI contract	specs/001-room-booking/plan.md specs/001-room-booking/research.md specs/001-room-booking/data-model.md specs/001-room-booking/contracts
+001: tasks - T001..T015 with requirement IDs	specs/001-room-booking/tasks.md@open
+001 T001 T002: project skeleton and README	src/booking/__init__.py README.md
+001 T003 T004: booking model and atomic JSON store	src/booking/models.py src/booking/store.py
+001 T005 T006 T010: tests first for US1 and US2	tests/helpers.py tests/test_rules.py tests/test_store.py tests/test_service.py
+001 T007 T008 T011 T012: rules and booking service	src/booking/rules.py src/booking/service.py
+001 T009 T013: book, list and cancel commands	src/booking/cli.py src/booking/__main__.py
+001 T014 T015: end-to-end CLI test, tasks done	tests/test_cli.py specs/001-room-booking/tasks.md

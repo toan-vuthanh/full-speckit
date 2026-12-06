@@ -1,0 +1,70 @@
+{
+    "schemaVersion":  1,
+    "specifyCli":  {
+                       "package":  "specify-cli",
+                       "version":  "1.4.5",
+                       "minimumVersion":  "1.4.5",
+                       "coreSkills":  [
+                                          "speckit-analyze",
+                                          "speckit-checklist",
+                                          "speckit-clarify",
+                                          "speckit-constitution",
+                                          "speckit-converge",
+                                          "speckit-implement",
+                                          "speckit-plan",
+                                          "speckit-specify",
+                                          "speckit-tasks"
+                                      ],
+                       "deprecatedCoreSkills":  [
+
+                                                ]
+                   },
+    "git":  {
+                "wingetId":  "Git.Git"
+            },
+    "uv":  {
+               "wingetId":  "astral-sh.uv"
+           },
+    "agents":  {
+                   "claude":  {
+                                  "displayName":  "Claude Code",
+                                  "command":  "claude",
+                                  "wingetId":  "Anthropic.ClaudeCode"
+                              },
+                   "copilot":  {
+                                   "displayName":  "GitHub Copilot",
+                                   "type":  "ide-or-cli"
+                               },
+                   "codex":  {
+                                 "displayName":  "Codex",
+                                 "command":  "codex"
+                             }
+               },
+    "offline":  {
+                    "uvVersion":  "0.11.3",
+                    "uvAsset":  "uv-x86_64-pc-windows-msvc.zip",
+                    "pythonVersion":  "3.12",
+                    "wheelPlatform":  "win_amd64",
+                    "payload":  "vendor/offline"
+                },
+    "offlineMacos":  {
+                         "uvVersion":  "0.11.3",
+                         "pythonVersion":  "3.12",
+                         "minimumMacos":  "11.0",
+                         "payload":  "vendor/offline-macos",
+                         "arches":  {
+                                        "arm64":  {
+                                                      "uvAsset":  "uv-aarch64-apple-darwin.tar.gz",
+                                                      "uvTriple":  "aarch64-apple-darwin",
+                                                      "pythonRequest":  "cpython-3.12-macos-aarch64-none",
+                                                      "wheelPlatform":  "macosx_11_0_arm64"
+                                                  },
+                                        "x86_64":  {
+                                                       "uvAsset":  "uv-x86_64-apple-darwin.tar.gz",
+                                                       "uvTriple":  "x86_64-apple-darwin",
+                                                       "pythonRequest":  "cpython-3.12-macos-x86_64-none",
+                                                       "wheelPlatform":  "macosx_11_0_x86_64"
+                                                   }
+                                    }
+                     }
+}

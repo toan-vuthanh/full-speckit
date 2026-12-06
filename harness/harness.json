@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "tierOrder": ["low", "medium", "high"],
+  "defaultTier": "medium",
+  "tiers": {
+    "low": {
+      "label": "Việc lặp lại, đọc/tổng hợp, đồng bộ trạng thái",
+      "claude": { "model": "haiku", "effort": "low" },
+      "copilot": { "model": null },
+      "codex": { "model": null, "reasoning_effort": "low" }
+    },
+    "medium": {
+      "label": "Việc chuẩn: viết spec, implement task rõ ràng, QA",
+      "claude": { "model": "sonnet", "effort": "medium" },
+      "copilot": { "model": null },
+      "codex": { "model": null, "reasoning_effort": "medium" }
+    },
+    "high": {
+      "label": "Việc phức tạp: kiến trúc, plan, bảo mật, brownfield, lỗi khó",
+      "claude": { "model": "opus", "effort": "high" },
+      "copilot": { "model": null },
+      "codex": { "model": null, "reasoning_effort": "high" }
+    }
+  },
+  "complexity": {
+    "high": [
+      "Quyết định kiến trúc, chọn công nghệ, thiết kế plan hoặc phân rã task cho feature mới",
+      "Thay đổi xuyên nhiều module/service hoặc đổi contract API công khai",
+      "Migration dữ liệu/schema, nâng cấp framework, thay đổi có rollback",
+      "Review/audit bảo mật, xử lý finding chặn merge",
+      "Reverse kiến trúc hoặc onboarding codebase cũ",
+      "Bug chưa rõ nguyên nhân, lỗi concurrency, performance hoặc chỉ tái hiện không ổn định",
+      "Requirement mơ hồ hoặc mâu thuẫn cần đánh đổi"
+    ],
+    "low": [
+      "Báo cáo trạng thái, dashboard, đồng bộ tracker, badge",
+      "Sinh mô tả PR, tóm tắt thay đổi, comment ticket từ dữ liệu có sẵn",
+      "Thay đổi một file, có tinyspec rõ ràng, không đổi hành vi công khai",
+      "Phân loại yêu cầu, kiểm tra trạng thái artifact, chạy lại check đã có"
+    ]
+  },
+  "skillTiers": {
+    "high": [
+      "speckit-arch-*",
+      "speckit-plan",
+      "speckit-discovery-feasibility",
+      "speckit-discovery-techselect",
+      "speckit-discovery-decision",
+      "speckit-discovery-codebase",
+      "speckit-brownfield-scan",
+      "speckit-brownfield-bootstrap",
+      "speckit-brownfield-migrate",
+      "speckit-security-review-audit",
+      "speckit-security-review-plan",
+      "speckit-security-review-followup"
+    ],
+    "low": [
+      "speckit-doctor-check",
+      "speckit-orchestrator-*",
+      "speckit-roadmap-sync",
+      "speckit-roadmap-brief",
+      "speckit-refine-status",
+      "speckit-ci-guard-report",
+      "speckit-ci-guard-badge",
+      "speckit-token-analyzer-*",
+      "speckit-jira-sync-status",
+      "speckit-jira-discover-fields",
+      "speckit-github-issues-link",
+      "speckit-pr-bridge-*",
+      "speckit-tinyspec-classify",
+      "speckit-scope-compare"
+    ]
+  },
+  "agents": {
+    "speckit-flow-orchestrator": { "tier": "medium" },
+    "speckit-flow-full-governed": { "tier": "high" },
+    "speckit-flow-new-project": { "tier": "high" },
+    "speckit-flow-brownfield-maintenance": { "tier": "high" },
+    "speckit-flow-jira-support": { "tier": "medium" },
+    "speckit-flow-lean-delivery": { "tier": "medium" },
+    "speckit-role-pm": { "tier": "low" },
+    "speckit-role-po-ba": { "tier": "medium" },
+    "speckit-role-sa": { "tier": "high" },
+    "speckit-role-be": { "tier": "medium" },
+    "speckit-role-fe": { "tier": "medium" },
+    "speckit-role-fs": { "tier": "medium" },
+    "speckit-role-qc": { "tier": "medium" },
+    "speckit-role-do": { "tier": "medium" },
+    "speckit-role-sp": { "tier": "medium" }
+  },
+  "runtime": {
+    "hookPython": null,
+    "hookTimeout": 30,
+    "failClosed": false,
+    "failClosedProfiles": ["full-governed"],
+    "claudeSessionDeny": true
+  },
+  "workflowRuns": {
+    "isolation": "worktree",
+    "worktreeDir": "../{project}-worktrees",
+    "branchPrefix": "speckit/",
+    "allowNetwork": true,
+    "denyCommands": ["git push", "git reset --hard", "git clean -f", "git checkout --"]
+  },
+  "policies": [
+    {
+      "id": "budget-role-turns",
+      "description": "Giới hạn số lượt cho role agent để kiểm soát chi phí.",
+      "agents": ["speckit-role-*"],
+      "budget": { "maxTurns": 60 }
+    },
+    {
+      "id": "budget-flow-turns",
+      "description": "Giới hạn số lượt cho flow agent và orchestrator.",
+      "agents": ["speckit-flow-*"],
+      "budget": { "maxTurns": 150 }
+    },
+    {
+      "id": "lean-economy",
+      "description": "Profile lean-delivery không dùng tier high.",
+      "profiles": ["lean-delivery"],
+      "agents": ["*"],
+      "budget": { "maxTier": "medium" }
+    },
+    {
+      "id": "cost-awareness",
+      "description": "Nhắc ghi nhận chi phí token.",
+      "agents": ["speckit-flow-*"],
+      "instructions": "Kết thúc mỗi feature, chạy speckit-token-analyzer-report nếu skill được cài và nêu tier đã dùng cho từng bước."
+    },
+    {
+      "id": "secret-read-guard",
+      "description": "Chặn đọc file secret.",
+      "agents": ["*"],
+      "access": { "denyReadPaths": ["*.env", ".env*", "**/secrets/**", "*.pem", "*.key", "*.pfx", "*.token", "~/.full-speckit/secrets/**"] }
+    },
+    {
+      "id": "protect-agent-config",
+      "description": "Không agent nào được sửa harness, định nghĩa agent, skill, cấu hình agent CLI/MCP hay phần lõi của Spec Kit và extension.",
+      "agents": ["*"],
+      "access": {
+        "denyWritePaths": [
+          ".specify/harness/**",
+          ".specify/full-speckit/**",
+          ".specify/integration.json",
+          ".specify/init-options.json",
+          ".specify/integrations/**",
+          ".specify/extensions.yml",
+          ".specify/extensions/.registry",
+          ".specify/extensions/*/extension.yml",
+          ".specify/extensions/*/commands/**",
+          ".specify/extensions/*/scripts/**",
+          ".specify/scripts/**",
+          ".specify/workflows/**",
+          ".specify/presets/**",
+          ".claude/agents/**",
+          ".claude/skills/**",
+          ".claude/settings.json",
+          ".claude/settings.local.json",
+          ".github/agents/**",
+          ".github/skills/**",
+          ".codex/**",
+          ".agents/**",
+          ".vscode/mcp.json",
+          ".mcp.json"
+        ]
+      }
+    },
+    {
+      "id": "project-boundary",
+      "description": "Không agent nào được ghi ra ngoài thư mục project, trừ thư mục tạm của hệ thống.",
+      "agents": ["*"],
+      "access": { "outsideWritePaths": ["$TMP/**"] }
+    },
+    {
+      "id": "write-scope-orchestrator",
+      "description": "Orchestrator chỉ ghi nhật ký điều phối và trạng thái.",
+      "agents": ["speckit-flow-orchestrator"],
+      "access": { "writePaths": [".specify/memory/**", "specs/status.json"] }
+    },
+    {
+      "id": "write-scope-management",
+      "description": "PM và PO/BA chỉ ghi artifact spec, cấu hình Spec Kit, tài liệu và file markdown ở thư mục gốc.",
+      "agents": ["speckit-role-pm", "speckit-role-po-ba"],
+      "access": { "writePaths": ["specs/**", ".specify/**", "docs/**", "/*.md"] }
+    },
+    {
+      "id": "write-scope-architect",
+      "description": "SA ghi artifact thiết kế, ADR và PoC, không sửa code sản phẩm.",
+      "agents": ["speckit-role-sa"],
+      "access": { "writePaths": ["specs/**", ".specify/**", "docs/**", "/*.md", "poc/**"] }
+    },
+    {
+      "id": "write-scope-qc",
+      "description": "QC ghi kết quả kiểm thử, evidence và báo cáo, không sửa code sản phẩm.",
+      "agents": ["speckit-role-qc"],
+      "access": { "writePaths": ["specs/**", ".specify/**", "docs/**", "/*.md", "qa/**", "test-results/**", "playwright-report/**"] }
+    },
+    {
+      "id": "tool-usage-audit",
+      "description": "Ghi nhật ký tool và MCP mà agent dùng (Claude Code).",
+      "agents": ["*"],
+      "audit": true
+    },
+    {
+      "id": "jira-mcp-restricted",
+      "description": "Ví dụ: chỉ PM, SP và flow agent được dùng Jira MCP. Bật khi khách hàng yêu cầu.",
+      "enabled": false,
+      "agents": ["speckit-role-po-ba", "speckit-role-sa", "speckit-role-be", "speckit-role-fe", "speckit-role-fs", "speckit-role-qc", "speckit-role-do"],
+      "mcp": { "deny": ["atlassian"] }
+    },
+    {
+      "id": "no-web-for-builders",
+      "description": "Ví dụ: developer không được dùng web fetch/search. Bật khi dữ liệu khách hàng nhạy cảm.",
+      "enabled": false,
+      "agents": ["speckit-role-be", "speckit-role-fe", "speckit-role-fs"],
+      "tools": { "deny": ["WebFetch", "WebSearch"] }
+    }
+  ]
+}

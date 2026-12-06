@@ -1,0 +1,68 @@
+# Profile overlay for the full-speckit-delivery workflow (profile: jira-support).
+# Steps are inserted before each slot, so a project can still fill a slot with
+# its own overlay 'replace' edit. Installed with:
+#   specify workflow overlay add <this file> --priority 10
+id: "full-speckit-profile"
+extends: "full-speckit-delivery"
+priority: 10
+enabled: true
+edits:
+  - insert_before: post-specify
+    step:
+      id: scope-estimate
+      command: speckit.scope.estimate
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-plan
+    step:
+      id: security-review-plan
+      command: speckit.security-review.plan
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-tasks
+    step:
+      id: security-review-tasks
+      command: speckit.security-review.tasks
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-tasks
+    step:
+      id: ci-guard-check
+      command: speckit.ci-guard.check
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-implement
+    step:
+      id: verify-run
+      command: speckit.verify.run
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-implement
+    step:
+      id: qa-run
+      command: speckit.qa.run
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-implement
+    step:
+      id: ripple-scan
+      command: speckit.ripple.scan
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-implement
+    step:
+      id: security-review-branch
+      command: speckit.security-review.branch
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: delivery
+    step:
+      id: pr-bridge-generate
+      command: speckit.pr-bridge.generate
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: delivery
+    step:
+      id: ci-guard-report
+      command: speckit.ci-guard.report
+      integration: "{{ inputs.integration }}"

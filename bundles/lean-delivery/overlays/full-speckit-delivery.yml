@@ -1,0 +1,26 @@
+# Profile overlay for the full-speckit-delivery workflow (profile: lean-delivery).
+# Steps are inserted before each slot, so a project can still fill a slot with
+# its own overlay 'replace' edit. Installed with:
+#   specify workflow overlay add <this file> --priority 10
+id: "full-speckit-profile"
+extends: "full-speckit-delivery"
+priority: 10
+enabled: true
+edits:
+  - insert_before: post-implement
+    step:
+      id: verify-run
+      command: speckit.verify.run
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: post-implement
+    step:
+      id: qa-run
+      command: speckit.qa.run
+      integration: "{{ inputs.integration }}"
+
+  - insert_before: delivery
+    step:
+      id: pr-bridge-generate
+      command: speckit.pr-bridge.generate
+      integration: "{{ inputs.integration }}"

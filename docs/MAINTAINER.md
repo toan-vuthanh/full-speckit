@@ -1,0 +1,76 @@
+# Duy trì và phát hành bundle
+
+## Chính sách version
+
+- Bundle dùng Semantic Versioning.
+- Patch: sửa script hoặc tài liệu, không đổi profile behavior.
+- Minor: thêm extension/profile hoặc thay đổi hook không breaking.
+- Major: thay đổi quy trình, cấu trúc config hoặc yêu cầu CLI.
+
+## Quy trình nâng cấp extension
+
+Dùng `upgrade-bundle.ps1` ở thư mục gốc bundle (cần `git` và mạng):
+
+1. Kiểm tra, chưa ghi gì: `.\upgrade-bundle.ps1`. Script đọc tag mới của Spec Kit CLI và từng extension, rồi báo trạng thái:
+   `upgrade` (an toàn), `breaking` (bỏ skill mà agent/harness còn gọi), `major` (đổi major, hoặc đổi minor khi major = 0), `blocked`, `held`.
+2. Review changelog, license, quyền truy cập file/network và hook mới của các bản `major`/`breaking`.
+3. Áp dụng bản an toàn: `.\upgrade-bundle.ps1 -Apply` (có thể giới hạn bằng `-Only core,bugfix`).
+   Script sao lưu `extensions.lock.json`, `prerequisites.lock.json`, `bundle.yml`, `VERSION`, `README.md`, `docs/*.md`, `docs/*.docx` vào thư mục temp của hệ thống (`speckit-upgrade-backup/<yyyyMMdd-HHmmss>/`, nằm ngoài bundle), ghi pin mới, cập nhật version Spec Kit trong tài liệu (kể cả file `.docx`) rồi chạy `checks/validate-bundle.ps1`. Nếu có lỗi, các file được khôi phục từ bản sao lưu.
+4. Bản `major` cần cờ rõ ràng: `-AllowMajor`; bản `breaking` cần `-AllowBreaking`; vừa major vừa breaking cần cả hai.
+   Ví dụ: `.\upgrade-bundle.ps1 -Only core -Apply -AllowMajor`. Sau đó sửa agent/harness theo mục "Agents/flows/harness follow-up" mà script in ra.
+5. Khi chỉ cần đọc lại danh sách skill của pin hiện tại: `.\upgrade-bundle.ps1 -RefreshSkills`.
+6. Cài bundle vào một project sandbox bằng `install.ps1 -Force`, chạy `checks/validate-install.ps1`, một greenfield scenario, một brownfield scenario, một Jira scenario và một lần `specify workflow run full-speckit-delivery`.
+7. So sánh token report và quality findings với baseline.
+8. Version bundle được script tự tăng (major khi yêu cầu CLI đổi, ngược lại minor); dùng `-BundleVersion` để ghi đè. Tạo release zip, ghi release notes (script in bản nháp).
+
+Version Spec Kit tối thiểu của installer lấy từ `specifyCli.minimumVersion` trong `prerequisites.lock.json`; không ghi cứng trong script.
+
+## Workflow, overlay và preset
+
+- Mỗi profile có bundle native `bundles/<profile>/bundle.yml`: extension của profile, preset `full-speckit-governance` (trừ `lean-delivery`), workflow `full-speckit-delivery` và workflow đi kèm CLI (`bugfix`, `assess`). Overlay `bundles/<profile>/overlays/` chèn lệnh extension vào trước slot của workflow.
+- Sửa `workflows/full-speckit-delivery/` (kể cả `check_artifacts.py`) hoặc preset thì tăng version trong `workflow.yml`/`preset.yml` **và** pin tương ứng trong cả 5 `bundles/*/bundle.yml`. Installer so pin với registry của project để biết cần cài lại hay không.
+- Logic cài bundle nằm ở ba chỗ, giữ đồng bộ: `Install-ProfileBundle` trong `install.ps1`, `lib/profile_bundle.py` (`install.sh`, `checks/validate-install.sh`) và phần bundle trong `checks/validate-install.ps1`.
+- `checks/validate-bundle.ps1` kiểm tra: id/version của từng bundle, extension khớp profile và lock, preset/workflow tồn tại đúng version, mọi lệnh mà workflow và overlay gọi thuộc core hoặc extension của **cùng profile**, overlay chỉ trỏ tới step có thật và không trùng id. Workflow đi kèm CLI được kiểm tra khi tìm thấy `core_pack` của Spec Kit CLI qua `uv tool dir`.
+- Trước khi phát hành, chạy thử `run_workflow.py run` trên project sandbox theo [WORKFLOW.md](WORKFLOW.md), ít nhất tới gate `review-spec`, với từng integration cần hỗ trợ.
+- Launcher `harness/run_workflow.py` dựng cờ cho CLI của agent (`SPECKIT_INTEGRATION_*_EXTRA_ARGS`). Khi nâng Spec Kit, Claude Code, Codex hoặc Copilot CLI, kiểm tra lại các cờ `--settings`/`--setting-sources`, `--sandbox`, `--allow-tool`/`--deny-tool` và biến `SPECKIT_COPILOT_ALLOW_ALL_TOOLS` vẫn còn hiệu lực.
+
+## Fleet và công cụ vòng đời
+
+- `tools/trace.py`, `tools/ops.py`, `tools/env_check.py` được installer chép vào `.specify/full-speckit/` của project, kèm stamp `install.json`. `tools/templates/project-memory.md` chỉ được chép khi project chưa có bộ nhớ. Sửa các công cụ này thì chạy `python -m unittest discover -s tests`.
+- Sau khi phát hành bản mới, chạy `python tools/fleet.py scan <thư mục dự án>` để biết project nào còn bản cũ, rồi `python tools/fleet.py upgrade <project>` (thêm `--dry-run` để xem lệnh trước). Chi tiết: [LIFECYCLE.md](LIFECYCLE.md#5-fleet-maintainer).
+
+## Tạo gói phát hành trên PowerShell
+
+Ưu tiên dùng bundler native của Spec Kit để validate schema và tạo artifact tái lập:
+
+```powershell
+specify bundle validate --path .\full-speckit-customer-starter --offline
+specify bundle build --path .\full-speckit-customer-starter --output .\releases
+```
+
+Chỉ dùng `Compress-Archive` như phương án dự phòng. Từ thư mục cha của bundle:
+
+```powershell
+$version = Get-Content .\full-speckit-customer-starter\VERSION
+Get-ChildItem .\full-speckit-customer-starter -Force |
+  Where-Object Name -notin @(".upgrade-backup", ".git") |
+  Compress-Archive `
+    -DestinationPath ".\full-speckit-customer-starter-$version.zip" `
+    -Force
+```
+
+Không đưa file secret, `.env`, token, `.upgrade-backup/` hoặc dữ liệu khách hàng vào release.
+
+
+## Offline bundle
+
+- `vendor/mirror/extensions/` (đã commit): snapshot nguyên bản của các extension không phải bản patch, được tham chiếu qua `mirror` trong `extensions.lock.json`. Ngoại lệ: `doctor` và `orchestrator` có `onlineOnly` (upstream không có file license nên không được phân phối lại); installer luôn clone tag, cài `--offline` sẽ bỏ qua chúng kèm cảnh báo. Xem [vendor/README.md](../vendor/README.md).
+- `.\build-offline-bundle.ps1` (cần Internet): tải uv/Python/wheel đã pin theo block `offline` trong `prerequisites.lock.json` vào `vendor/offline/` (gitignored), ghi `SHA256SUMS.txt`, rồi đóng gói zip vào `dist/`.
+  `-RefreshMirrors` chụp lại toàn bộ mirror; `-SkipZip` chỉ build payload.
+- `.\build-offline-bundle.ps1 -PackageOnly` (không cần mạng): kiểm tra `vendor/offline` còn khớp `SHA256SUMS.txt`, chạy `checks/validate-bundle.ps1`, rồi đóng gói payload hiện có thành `dist/full-speckit-offline-<version>-win_amd64.zip` kèm file `.sha256`. Dùng khi chỉ đổi script, tài liệu, agent, workflow mà không đổi pin uv/Python/Spec Kit.
+- Zip bỏ qua `.git`, `dist`, `.upgrade-backup`, `.install-cache` và cache Python (`__pycache__`, `.pytest_cache`).
+- Sau khi `upgrade-bundle.ps1` nâng version một extension: xoá mirror của nó rồi chạy `build-offline-bundle.ps1` để chụp lại tag mới.
+- Đổi `specifyCli.version` hoặc `offline.*` thì phải build lại zip.
+- macOS: `bash build-offline-bundle.sh` (chạy trên Mac có Internet) tải uv, Python standalone và wheel cho cả `arm64` và `x86_64` theo block `offlineMacos` trong `prerequisites.lock.json` vào `vendor/offline-macos/` (gitignored), ghi `SHA256SUMS.txt`, thử cài `specify-cli` offline, rồi đóng gói `dist/full-speckit-offline-<version>-macos-all.zip`. Tuỳ chọn: `--arch arm64|x86_64`, `--refresh-mirrors`, `--skip-zip`, `--package-only` (không cần mạng), `--include-windows` (gộp cả payload Windows vào zip).
+- Build payload Windows từ Mac/Linux: `bash build-offline-bundle.sh --platform windows` (cùng layout `vendor/offline` với `build-offline-bundle.ps1`, tạo `dist/full-speckit-offline-<version>-win_amd64.zip`). Script resolve dependency cho đúng nền tảng đích bằng `uv pip compile --python-platform` rồi mới tải wheel, vì `pip download --platform` bỏ sót dependency có marker như `pywin32`, `colorama`; sau đó kiểm tra wheelhouse resolve được `specify-cli` offline cho Windows.
+- Mỗi zip chỉ chứa payload của nền tảng mình: zip Windows bỏ `vendor/offline-macos`, zip macOS bỏ `vendor/offline`.
