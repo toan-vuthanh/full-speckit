@@ -1,5 +1,7 @@
 # Workflow `full-speckit-delivery`
 
+[English](WORKFLOW.en.md) | **Tiếng Việt**
+
 Workflow native của Spec Kit (CLI 1.4.5 trở lên) đưa một feature từ spec tới delivery. Engine của Spec Kit chạy từng bước, gọi CLI của agent ở chế độ không tương tác và **dừng ở các gate để người duyệt**. Gate là bước của engine nên agent không tự vượt qua được như khi gate chỉ được ghi trong prompt.
 
 Workflow và flow agent bổ sung cho nhau:

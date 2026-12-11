@@ -1,5 +1,7 @@
 # Hướng dẫn sử dụng Full Speckit 4.0.0
 
+[English](GUIDE.en.md) | **Tiếng Việt**
+
 Tài liệu dành cho team delivery (PM, PO/BA, SA, developer, QC, DevOps, support) áp dụng Full Speckit trên repository dự án khách hàng. Đọc phần 1-5 để cài đặt; phần 6-8 khi làm việc hằng ngày.
 
 ## 1. Full Speckit là gì

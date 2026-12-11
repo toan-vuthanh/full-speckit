@@ -62,11 +62,11 @@ bash checks/validate-install.sh /tmp/fs-sandbox full-governed claude
   updated extension must have a license that allows redistribution, recorded in
   `THIRD_PARTY_NOTICES.md`; extensions without one are installed online only.
 - **Never commit** secrets, `.env` files, customer data, `vendor/offline*/` or `dist/`.
-- **Docs.** Update `README.md` and `README.vi.md` together. Detailed guides in `docs/` are in
-  Vietnamese; English or Vietnamese is fine for new sections.
+- **Docs.** Update `README.md` and `README.vi.md` together. Detailed guides in `docs/` exist in
+  Vietnamese (`NAME.md`) and English (`NAME.en.md`); update both when you change one.
 
 Upgrading pins and building offline zips are maintainer tasks; see
-[docs/MAINTAINER.md](docs/MAINTAINER.md) (in Vietnamese).
+[docs/MAINTAINER.en.md](docs/MAINTAINER.en.md).
 
 ## Pull requests
 

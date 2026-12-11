@@ -1,5 +1,7 @@
 # Vòng đời sau spec: truy vết, vận hành, bài học và fleet
 
+[English](LIFECYCLE.en.md) | **Tiếng Việt**
+
 Full Speckit cài thêm vào mỗi project các công cụ khép vòng SDLC:
 
 | Thành phần | Vị trí trong project | Dùng để |

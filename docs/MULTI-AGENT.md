@@ -1,5 +1,7 @@
 # Sử dụng Claude Code, GitHub Copilot và Codex
 
+[English](MULTI-AGENT.en.md) | **Tiếng Việt**
+
 Bundle hỗ trợ ba integration chính thức của Spec Kit `1.4.5`. Chọn một integration khi cài; extension được đăng ký thành Agent Skills trong thư mục riêng của agent.
 
 | Giá trị `-Integration` | Agent | Thư mục skills | Cách gọi |
