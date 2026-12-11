@@ -1,5 +1,7 @@
 # Áp dụng cho dự án khách hàng
 
+[English](CUSTOMER-ADOPTION.en.md) | **Tiếng Việt**
+
 ## Checklist onboarding
 
 1. Xác định repository, branch strategy, coding agent được phép dùng và vùng dữ liệu nhạy cảm.

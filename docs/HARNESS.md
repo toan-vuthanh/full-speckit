@@ -1,5 +1,7 @@
 # Harness cho agent
 
+[English](HARNESS.en.md) | **Tiếng Việt**
+
 Harness quyết định mỗi flow/role agent chạy với **model và effort nào**, được **ghi/đọc ở đâu**, **không được sửa gì**, được dùng **MCP/tool nào**, **giới hạn chi phí** ra sao, và ghi **nhật ký tool**. Harness được render vào file agent lúc cài, nên mỗi agent CLI nhận cấu hình ở dạng native của nó.
 
 ## 1. Thành phần

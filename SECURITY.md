@@ -54,4 +54,4 @@ is available, and credit you in the release notes unless you prefer otherwise.
   `CLAUDE.md`, `AGENTS.md`, Copilot instructions and Agent Skills.
 - Verify an offline zip against its `.sha256` file before installing it.
 - Review each customer's AI, MCP, extension-license and data-residency policies before rollout
-  ([docs/CUSTOMER-ADOPTION.md](docs/CUSTOMER-ADOPTION.md), in Vietnamese).
+  ([docs/CUSTOMER-ADOPTION.en.md](docs/CUSTOMER-ADOPTION.en.md)).

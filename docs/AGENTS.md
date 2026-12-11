@@ -1,5 +1,7 @@
 # Agents theo profile và role
 
+[English](AGENTS.en.md) | **Tiếng Việt**
+
 Bundle cài thêm hai nhóm agent vào project, render theo integration đã chọn:
 
 | `-Integration` | Thư mục | Định dạng |

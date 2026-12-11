@@ -1,5 +1,7 @@
 # Quy trình sử dụng end-to-end
 
+[English](USAGE.en.md) | **Tiếng Việt**
+
 > Cách gọi: Claude Code/GitHub Copilot dùng `/speckit-...`; Codex dùng `$speckit-...`. Tài liệu bên dưới ghi tên skill không kèm ký tự `/` hoặc `$`.
 
 ## 1. Khởi tạo nền tảng dự án

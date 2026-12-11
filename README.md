@@ -125,10 +125,10 @@ python3 -m unittest discover -s tests
 
 ## Documentation
 
-Detailed guides are in Vietnamese for now:
-[user guide](docs/GUIDE.md) · [multi-agent](docs/MULTI-AGENT.md) · [agents and permissions](docs/AGENTS.md) ·
-[gated workflow](docs/WORKFLOW.md) · [harness](docs/HARNESS.md) · [traceability and operations](docs/LIFECYCLE.md) ·
-[end-to-end usage](docs/USAGE.md) · [customer adoption](docs/CUSTOMER-ADOPTION.md) · [maintainer guide](docs/MAINTAINER.md)
+Detailed guides (each also available in Vietnamese):
+[user guide](docs/GUIDE.en.md) · [multi-agent](docs/MULTI-AGENT.en.md) · [agents and permissions](docs/AGENTS.en.md) ·
+[gated workflow](docs/WORKFLOW.en.md) · [harness](docs/HARNESS.en.md) · [traceability and operations](docs/LIFECYCLE.en.md) ·
+[end-to-end usage](docs/USAGE.en.md) · [customer adoption](docs/CUSTOMER-ADOPTION.en.md) · [maintainer guide](docs/MAINTAINER.en.md)
 
 Maintainers upgrade pins with `upgrade-bundle.ps1` (dry run by default, `-Apply` with backup and
 automatic rollback; `-AllowMajor` / `-AllowBreaking` for riskier bumps) and build offline zips with
