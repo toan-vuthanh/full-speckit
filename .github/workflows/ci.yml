@@ -46,7 +46,8 @@ jobs:
         run: for f in $(git ls-files '*.sh'); do bash -n "$f"; done
       - name: ShellCheck
         # Raise to -S warning once the existing warnings are triaged.
-        run: shellcheck -S error $(git ls-files '*.sh')
+        # vendor/ holds unmodified upstream extensions (pinned by contentSha256): not ours to fix.
+        run: shellcheck -S error $(git ls-files '*.sh' ':!vendor/')
 
   powershell:
     runs-on: windows-latest

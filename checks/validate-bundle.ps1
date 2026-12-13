@@ -256,7 +256,7 @@ try {
     $unknownRuntime = @($harness.runtime.PSObject.Properties.Name | Where-Object { $_ -notin $runtimeKeys })
     if ($unknownRuntime.Count -gt 0) { $failures += "harness.json runtime has unknown keys: $($unknownRuntime -join ', ')" }
     $hookTimeout = $harness.runtime.hookTimeout
-    if ($null -ne $hookTimeout -and -not ($hookTimeout -is [int] -and $hookTimeout -ge 1 -and $hookTimeout -le 600)) { $failures += "harness.json runtime.hookTimeout must be a whole number of seconds from 1 to 600" }
+    if ($null -ne $hookTimeout -and -not (($hookTimeout -is [int] -or $hookTimeout -is [long]) -and $hookTimeout -ge 1 -and $hookTimeout -le 600)) { $failures += "harness.json runtime.hookTimeout must be a whole number of seconds from 1 to 600" }
     foreach ($closedProfile in @($harness.runtime.failClosedProfiles)) {
         if ($closedProfile -and -not (Test-Path -LiteralPath (Join-Path $root "profiles/$closedProfile.txt"))) { $failures += "harness.json runtime.failClosedProfiles uses unknown profile '$closedProfile'" }
     }
