@@ -3,7 +3,7 @@ schema_version: "1.0"
 bundle:
   id: full-speckit-brownfield-maintenance
   name: "Full Speckit - brownfield-maintenance"
-  version: "4.0.0"
+  version: "4.1.0"
   role: brownfield-maintenance
   description: "Maintenance of existing systems: onboarding, impact analysis and bug handling, plus the governance preset and the delivery, bugfix and assess workflows."
   author: Toan Vu

@@ -3,7 +3,7 @@ schema_version: "1.0"
 bundle:
   id: full-speckit-customer-starter-multi-agent
   name: Full Speckit Starter - Multi Agent
-  version: "4.0.0"
+  version: "4.1.0"
   role: customer-delivery
   description: Reproducible Spec Kit stack for Claude Code, GitHub Copilot, and Codex customer-delivery projects.
   author: Toan Vu

@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/) (see [docs/MAINT
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-13
+
 ### Action required
 
 - **Maintainers: rebuild both offline payloads** (`build-offline-bundle.ps1`, `bash build-offline-bundle.sh`).

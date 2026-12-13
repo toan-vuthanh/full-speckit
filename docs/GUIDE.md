@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Full Speckit 4.0.0
+# Hướng dẫn sử dụng Full Speckit 4.1.0
 
 [English](GUIDE.en.md) | **Tiếng Việt**
 

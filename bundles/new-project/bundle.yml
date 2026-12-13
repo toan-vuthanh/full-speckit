@@ -3,7 +3,7 @@ schema_version: "1.0"
 bundle:
   id: full-speckit-new-project
   name: "Full Speckit - new-project"
-  version: "4.0.0"
+  version: "4.1.0"
   role: greenfield-delivery
   description: "Greenfield delivery with architecture, security review and GitHub tracking, plus the governance preset and the delivery, bugfix and assess workflows."
   author: Toan Vu

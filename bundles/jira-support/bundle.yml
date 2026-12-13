@@ -3,7 +3,7 @@ schema_version: "1.0"
 bundle:
   id: full-speckit-jira-support
   name: "Full Speckit - jira-support"
-  version: "4.0.0"
+  version: "4.1.0"
   role: jira-support
   description: "Ticket-driven support with Jira traceability, plus the governance preset and the delivery and bugfix workflows."
   author: Toan Vu

@@ -3,7 +3,7 @@ schema_version: "1.0"
 bundle:
   id: full-speckit-lean-delivery
   name: "Full Speckit - lean-delivery"
-  version: "4.0.0"
+  version: "4.1.0"
   role: lean-delivery
   description: "Minimal delivery for small changes: tinyspec, verify, QA and PR, plus the delivery and bugfix workflows."
   author: Toan Vu

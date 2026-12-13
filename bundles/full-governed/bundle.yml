@@ -3,7 +3,7 @@ schema_version: "1.0"
 bundle:
   id: full-speckit-full-governed
   name: "Full Speckit - full-governed"
-  version: "4.0.0"
+  version: "4.1.0"
   role: governed-delivery
   description: "Full governance delivery: 22 extensions, the governance preset, and the delivery, bugfix and assess workflows."
   author: Toan Vu

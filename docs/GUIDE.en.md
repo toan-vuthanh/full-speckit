@@ -1,4 +1,4 @@
-# Full Speckit 4.0.0 user guide
+# Full Speckit 4.1.0 user guide
 
 **English** | [Tiếng Việt](GUIDE.md)
 
