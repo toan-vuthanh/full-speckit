@@ -14,7 +14,12 @@ env:
   SPECIFY_CLI: specify-cli==1.4.5  # keep in step with prerequisites.lock.json specifyCli.version
 
 jobs:
+  # The full CI must pass on the tagged commit before anything is built or published.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: ci
     strategy:
       fail-fast: true
       matrix:
