@@ -211,6 +211,8 @@ if [[ "$offline" == "1" ]]; then
     step "Bundled Python present: $python_home"
   elif [[ "$dry_run" == "1" ]]; then
     plan cp -R "$payload_python_dir" "$python_home"
+    # install.sh would run on this interpreter, which a dry run does not copy.
+    prerequisites_ready=0
   else
     step "Installing bundled Python into $python_home"
     rm -rf -- "$python_home"
