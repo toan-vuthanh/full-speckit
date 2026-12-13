@@ -299,7 +299,8 @@ if [[ "$platform" == "windows" ]]; then
   # The URL was rewritten (stripped -> full build), so uv's own hash does not apply: check the
   # archive against python-build-standalone's published checksums (per-asset .sha256, else the
   # release's SHA256SUMS).
-  python_asset="${python_url##*/}"
+  # The URL encodes '+' as %2B; the checksum files use the plain file name.
+  python_asset="$(printf '%b' "$(sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g' <<< "${python_url##*/}")")"
   if curl -fsSL --retry 3 -o "$work/python.sha256" "$python_url.sha256" 2>/dev/null; then
     python_expected="$(awk '{ print $1; exit }' "$work/python.sha256")"
   else
