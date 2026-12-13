@@ -138,7 +138,8 @@ function New-OfflineZip {
     }
     finally { Remove-Tree $staging }
     $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLower()
-    Set-Content -LiteralPath "$zipPath.sha256" -Value ("{0}  {1}" -f $hash, (Split-Path $zipPath -Leaf)) -Encoding ascii
+    # LF, not Set-Content's CRLF: macOS shasum -c and older sha256sum reject a trailing CR.
+    [IO.File]::WriteAllText("$zipPath.sha256", ("{0}  {1}`n" -f $hash, (Split-Path $zipPath -Leaf)))
     Write-Step ("Offline bundle: {0} ({1:N1} MB)" -f $zipPath, ((Get-Item $zipPath).Length / 1MB))
     Write-Step "SHA-256: $hash (also in $(Split-Path $zipPath -Leaf).sha256)"
 }
