@@ -15,7 +15,8 @@ Conventions (the governance preset asks for them):
   commits   mention the task ID, e.g. "001 T012: add login endpoint".
 
 check exits 1 when it finds an error (uncovered or unknown requirement; with --strict also
-requirements without tests and code changes without a spec change), so CI can block a PR.
+requirements without tests, code changes without a spec change, and a --base it cannot
+diff against), so CI can block a PR. Exit 2 means a usage error (e.g. an unknown --feature).
 """
 import argparse
 import datetime
@@ -42,7 +43,8 @@ NON_CODE = re.compile(r"^(specs/|docs/|\.specify/|\.claude/|\.github/|\.agents/|
 
 def git(project, *arguments):
     try:
-        result = subprocess.run(["git", *arguments], cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        # quotepath=off: non-ASCII paths come back as UTF-8, not as "\303\251"-escaped strings.
+        result = subprocess.run(["git", "-c", "core.quotepath=off", *arguments], cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return None
     return result.stdout if result.returncode == 0 else None
@@ -61,7 +63,8 @@ def features(project, only=None):
     if only:
         found = [path for path in found if path.name == only or path.name.split("-", 1)[0] == only]
         if not found:
-            sys.exit(f"[trace] feature '{only}' not found under specs/")
+            print(f"[trace] feature '{only}' not found under specs/", file=sys.stderr)
+            sys.exit(2)
     return found
 
 
@@ -201,7 +204,9 @@ def check(project, parsed, base=None, strict=False):
     if base:
         changed = git(project, "diff", "--name-only", f"{base}...HEAD")
         if changed is None:
-            add("warning", "base-unavailable", None, f"cannot diff against '{base}' (fetch it with full history)")
+            # Under --strict a missing base must not let the drift check pass silently.
+            add("error" if strict else "warning", "base-unavailable", None,
+                f"cannot diff against '{base}' (fetch it with full history)")
         else:
             files = [line for line in changed.splitlines() if line]
             code = [path for path in files if not NON_CODE.search(path) and not TEST_NAME.search(path)]

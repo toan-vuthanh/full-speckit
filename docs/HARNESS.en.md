@@ -93,7 +93,9 @@ Therefore:
 
 Limits to be aware of:
 
-- **Claude Code – shell commands**: the hook parses `Bash`/`PowerShell` commands to find write targets (`>`, `>>`, `tee`, `cp`, `mv`, `rm`, `mkdir`, `touch`, `sed -i`, `dd of=`, `Set-Content`, `Out-File`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`...) and arguments pointing at secret files. Deleting or moving a parent folder of a protected area (for example `rm -rf .claude`) is blocked too. This is a heuristic check, not a sandbox: scripts, `python -c`, environment variables or nested commands can slip through. If you need full isolation, turn on Claude Code's sandbox/permissions.
+- **Claude Code – shell commands**: the hook parses `Bash`/`PowerShell` commands to find write targets (`>`, `>>`, `tee`, `cp`/`mv`/`ln`/`install`/`rsync`/`scp` including `-t`, `rm`, `mkdir`, `touch`, `sed -i`, `perl -i`, `dd of=`, `curl -o`, `wget -O`, `tar -C`, `unzip -d`, `find -delete`, `git checkout/restore/rm/mv/clean`, `Set-Content`, `Out-File`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`...) and arguments pointing at secret files. It follows `cd`, `sh -c`/`bash -c`/`pwsh -Command`, `eval` and wrappers such as `sudo`, `env`, `xargs`. Deleting or moving a parent folder of a protected area (for example `rm -rf .claude`) is blocked too. For an agent with a write scope, a target the hook cannot work out (`$(...)`, backticks, an unknown variable, `xargs` input) is blocked; for other agents it is allowed. Inline code given to interpreters (`python -c`, `node -e`, `awk`) is only checked for mentions of protected paths. This is a heuristic check, not a sandbox: a script file the agent writes and then runs can still slip through. If you need full isolation, turn on Claude Code's sandbox/permissions.
+- **Claude Code – workflow runs**: `run_workflow.py` also adds `Edit(...)` deny rules for the protected areas to `workflow-claude-settings.json`, so Claude Code enforces them itself in addition to the hook.
+- **Worktree isolation**: a run's worktree has its own files but shares `.git` with the project (branches, tags, hooks, config). An agent in a worktree can therefore still change refs; `.git/**` is a protected area for that reason.
 - **Claude Code – `permissions.deny`**: policies with `agents: ["*"]` (such as `secret-read-guard`) are added as `Read(...)` rules in `.claude/settings.json`. These rules apply to every Claude Code session in the project, including the main conversation, and Claude Code applies them itself to shell commands that read files and to search results. The installer only manages the rules it added (recorded in `effective.json`) and leaves the team's rules untouched. Turn this off with `runtime.claudeSessionDeny: false`.
 - **Codex**: custom agents inherit the parent session's sandbox, approval mode and MCP servers; the agent file cannot change these settings (earlier versions wrote `sandbox_mode = "read-only"`, which Codex ignores, so it was removed). For read-only work, run the parent session with `codex --sandbox read-only`. Codex's `workspace-write` sandbox already keeps `.codex/` and `.agents/` read-only.
 - **Copilot**: can only be restricted with the `tools` list (`read`, `edit`, `search`, `execute`, `agent`, `web`, `todo`, `<mcp-server>/*`). The list is only generated when the agent has tools/MCP blocked or is read-only; when there is a list, the MCP servers are taken from `.vscode/mcp.json` at install time, so rerun the installer after adding a new server.
@@ -130,7 +132,7 @@ Globs follow gitignore style: `**` spans multiple folders, `*` matches within on
 |---|---|---|
 | `hookPython` | `null` | Python command tried first for the hook, for example `"python3"`, `"py -3"` or the absolute path to `python.exe` (fastest on Windows). Only simple commands are accepted (no quotes, no paths containing spaces) |
 | `hookTimeout` | `30` | Seconds Claude Code waits for the harness hook (1-600), written to the `timeout` of every PreToolUse/PostToolUse hook in the agents and `workflow-claude-settings.json`. The hook runs in under 1 second; this limit prevents a hung Python from hanging every file write. On timeout: failClosed profiles block the tool, other profiles allow it |
-| `failClosed` | `false` | `true`: when the hook cannot read the payload/configuration or cannot find Python, block the tool instead of allowing it, for every profile. Comes with `onFailure: block` (Claude Code v2.1.295+) to block even when the hook fails to start |
+| `failClosed` | `false` | `true`: when the hook cannot read the payload/configuration, cannot find Python, or exits without a verdict (a crash), block the tool instead of allowing it, for every profile. Comes with `onFailure: block` (Claude Code v2.1.295+) to block even when the hook fails to start. Independently of this setting, a missing or corrupt `.specify/harness/effective.json` always blocks a Full Speckit agent's tools; rerun the installer to restore it |
 | `failClosedProfiles` | `["full-governed"]` | Profiles that always run failClosed. Set `[]` to go back to allowing |
 | `claudeSessionDeny` | `true` | Add the `Read(...)` rules of policies that apply to every agent to `.claude/settings.json` |
 
@@ -142,15 +144,16 @@ Globs follow gitignore style: `**` spans multiple folders, `*` matches within on
 | `budget-flow-turns` | ● | Flow agents, orchestrator | `maxTurns` 150 |
 | `lean-economy` | ● | lean-delivery profile | `maxTier` medium |
 | `cost-awareness` | ● | Flow agents | Report tokens and tiers used |
-| `secret-read-guard` | ● | All agents | Do not read `.env`, `secrets/`, keys, tokens, `~/.full-speckit/secrets/` |
+| `secret-read-guard` | ● | All agents | Do not read `.env`, `secrets/` and `secrets.*`, keys and keystores (`*.pem`, `*.key`, `*.p12`, `*.jks`, `id_rsa*`...), `*.tfvars`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, kubeconfig, `~/.ssh/`, cloud CLI credentials (`~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube/config`, `~/.docker/config.json`), `~/.full-speckit/secrets/` |
 | `project-boundary` | ● | All agents | Do not write outside the project, except `$TMP/**` |
-| `protect-agent-config` | ● | All agents | Do not modify `.specify/harness/`, `.specify/full-speckit/`, agent definitions, skills, Claude/Codex/MCP configuration, extension scripts/commands and Spec Kit state |
+| `protect-agent-config` | ● | All agents | Do not modify `.specify/harness/`, `.specify/full-speckit/`, agent definitions, skills, Claude commands and hooks, Claude/Codex/MCP/VS Code configuration, extension scripts/commands, Spec Kit state, `.git/`, git hooks (`.husky/`, `.pre-commit-config.yaml`) and `.envrc` |
+| `protect-ci-pipelines` | ● | BE, FE, FS, SP | Do not modify CI pipelines (`.github/workflows/`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile`, `.circleci/`); DevOps keeps write access |
 | `write-scope-orchestrator` | ● | Orchestrator | Write only `.specify/memory/**`, `specs/status.json` |
 | `write-scope-management` | ● | PM, PO/BA | Write only `specs/`, `.specify/`, `docs/`, `/*.md` |
 | `write-scope-architect` | ● | SA | As above + `poc/**` |
 | `write-scope-qc` | ● | QC | As above + `qa/**`, `test-results/**`, `playwright-report/**` |
 | `tool-usage-audit` | ● | All agents | Log tool/MCP usage (except Read/Grep/Glob) |
-| `jira-mcp-restricted` | | Roles except PM, SP | Block the `atlassian` MCP |
+| `jira-mcp-restricted` | | Roles except PM, SP | Block the `atlassian` MCP (also under a prefixed name such as `claude_ai_atlassian` or a plugin's server) |
 | `no-web-for-builders` | | BE, FE, FS | Block `WebFetch`, `WebSearch` |
 
 `protect-agent-config` does not lock `CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md` or `.specify/templates/` because Spec Kit's `agent-context` extension and `speckit-brownfield-bootstrap` update these files. Teams that want to lock them can add them to `denyWritePaths` via overrides.

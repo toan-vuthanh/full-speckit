@@ -78,7 +78,7 @@ Get-Content .\ticket.txt | python .specify/full-speckit/ops.py intake - --title 
 
 - Kết quả ghi vào `.specify/intake/<thời gian>-<slug>.md`, gồm tiêu đề, nguồn, phần trích log (300 dòng cuối) và hướng dẫn cho agent đánh giá.
 - Trước khi ghi, công cụ che: password/token/API key, header `Authorization`, JWT, khóa AWS, token GitHub/Slack/OpenAI, mật khẩu trong URL, email và dãy số dài như số thẻ. Việc che dựa trên mẫu nhận dạng, nên vẫn cần đọc lại bug report trước khi commit.
-- Công cụ in lệnh chạy workflow `bugfix` qua launcher của harness (worktree riêng, có gate `review-assessment` trước khi sửa code). Commit bug report trước để worktree có file đó, hoặc thêm `--run` để chạy ngay.
+- Công cụ in lệnh chạy workflow `bugfix` qua launcher của harness (worktree riêng, có gate `review-assessment` trước khi sửa code). Lệnh này chép báo cáo vào worktree (`--include`), nên không cần commit trước; thêm `--run` để chạy ngay. Việc che dữ liệu nhạy cảm chạy trên toàn bộ đầu vào trước khi cắt còn 300 dòng cuối, và tên file, tên branch được tạo từ tiêu đề đã che.
 
 Ticket Jira vẫn đi qua flow `speckit-flow-jira-support`. `intake` dùng cho nguồn không có tích hợp sẵn, như alert của hệ thống giám sát, log hoặc email.
 

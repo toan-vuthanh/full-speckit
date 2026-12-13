@@ -93,7 +93,9 @@ Vì vậy:
 
 Giới hạn cần biết:
 
-- **Claude Code – lệnh shell**: hook phân tích lệnh `Bash`/`PowerShell` để tìm đích ghi (`>`, `>>`, `tee`, `cp`, `mv`, `rm`, `mkdir`, `touch`, `sed -i`, `dd of=`, `Set-Content`, `Out-File`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`...) và tham số trỏ tới file secret. Xóa hoặc di chuyển thư mục cha của vùng bảo vệ (ví dụ `rm -rf .claude`) cũng bị chặn. Đây là kiểm tra theo kinh nghiệm, không phải sandbox: script, `python -c`, biến môi trường hay lệnh lồng nhau có thể lọt qua. Cần cách ly tuyệt đối thì bật sandbox/permission của Claude Code.
+- **Claude Code – lệnh shell**: hook phân tích lệnh `Bash`/`PowerShell` để tìm đích ghi (`>`, `>>`, `tee`, `cp`/`mv`/`ln`/`install`/`rsync`/`scp` kể cả `-t`, `rm`, `mkdir`, `touch`, `sed -i`, `perl -i`, `dd of=`, `curl -o`, `wget -O`, `tar -C`, `unzip -d`, `find -delete`, `git checkout/restore/rm/mv/clean`, `Set-Content`, `Out-File`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`...) và tham số trỏ tới file secret. Hook theo dõi `cd`, `sh -c`/`bash -c`/`pwsh -Command`, `eval` và các lệnh bọc như `sudo`, `env`, `xargs`. Xóa hoặc di chuyển thư mục cha của vùng bảo vệ (ví dụ `rm -rf .claude`) cũng bị chặn. Với agent có phạm vi ghi, đích mà hook không xác định được (`$(...)`, backtick, biến không rõ giá trị, đầu vào của `xargs`) bị chặn; với agent khác thì cho qua. Code truyền thẳng cho trình thông dịch (`python -c`, `node -e`, `awk`) chỉ được kiểm tra xem có nhắc tới đường dẫn được bảo vệ hay không. Đây là kiểm tra heuristic, không phải sandbox: một file script do agent tự viết rồi chạy vẫn có thể lọt qua. Cần cô lập hoàn toàn thì bật sandbox/permissions của Claude Code.
+- **Claude Code – workflow**: `run_workflow.py` còn thêm luật `Edit(...)` từ chối ghi vào vùng bảo vệ trong `workflow-claude-settings.json`, để chính Claude Code chặn, bên cạnh hook.
+- **Cô lập bằng worktree**: worktree của một lần chạy có file riêng nhưng dùng chung `.git` với project (branch, tag, hook, config). Agent trong worktree vẫn có thể đổi ref; vì vậy `.git/**` là vùng bảo vệ.
 - **Claude Code – `permissions.deny`**: policy có `agents: ["*"]` (như `secret-read-guard`) được thêm thành rule `Read(...)` trong `.claude/settings.json`. Rule này áp dụng cho mọi phiên Claude Code trong project, kể cả hội thoại chính, và Claude Code tự áp dụng cho lệnh shell đọc file và kết quả tìm kiếm. Installer chỉ quản lý các rule do nó thêm (ghi trong `effective.json`) và giữ nguyên rule của team. Tắt bằng `runtime.claudeSessionDeny: false`.
 - **Codex**: custom agent kế thừa sandbox, chế độ duyệt và MCP server của phiên cha; file agent không đổi được các thiết lập này (bản trước ghi `sandbox_mode = "read-only"`, Codex bỏ qua nên đã gỡ). Việc chỉ đọc thì chạy phiên cha với `codex --sandbox read-only`. Sandbox `workspace-write` của Codex vốn giữ `.codex/` và `.agents/` ở chế độ chỉ đọc.
 - **Copilot**: chỉ giới hạn được bằng danh sách `tools` (`read`, `edit`, `search`, `execute`, `agent`, `web`, `todo`, `<mcp-server>/*`). Danh sách chỉ sinh ra khi agent bị chặn tool/MCP hoặc chỉ đọc; khi có danh sách, MCP server lấy từ `.vscode/mcp.json` lúc cài, nên thêm server mới thì chạy lại installer.
@@ -130,7 +132,7 @@ Glob theo kiểu gitignore: `**` đi qua nhiều thư mục, `*` trong một th�
 |---|---|---|
 | `hookPython` | `null` | Lệnh Python thử đầu tiên cho hook, ví dụ `"python3"`, `"py -3"` hoặc đường dẫn tuyệt đối tới `python.exe` (nhanh nhất trên Windows). Chỉ nhận lệnh đơn giản (không dấu nháy, không đường dẫn có khoảng trắng) |
 | `hookTimeout` | `30` | Số giây Claude Code chờ hook harness (1-600), ghi vào `timeout` của mọi hook PreToolUse/PostToolUse trong agent và `workflow-claude-settings.json`. Hook chạy dưới 1 giây; giới hạn này ngăn Python bị treo làm treo mọi lần ghi file. Quá hạn: profile failClosed chặn tool, profile khác cho qua |
-| `failClosed` | `false` | `true`: khi hook không đọc được payload/cấu hình hoặc không tìm thấy Python thì chặn tool thay vì cho qua, với mọi profile. Kèm `onFailure: block` (Claude Code v2.1.295+) để chặn cả khi hook không khởi động được |
+| `failClosed` | `false` | `true`: khi hook không đọc được payload/cấu hình, không tìm thấy Python hoặc thoát mà không đưa ra phán quyết (bị lỗi) thì chặn tool thay vì cho qua, với mọi profile. Kèm `onFailure: block` (Claude Code v2.1.295+) để chặn cả khi hook không khởi động được. Bất kể cài đặt này, nếu `.specify/harness/effective.json` bị thiếu hoặc hỏng thì tool của agent Full Speckit luôn bị chặn; chạy lại installer để khôi phục |
 | `failClosedProfiles` | `["full-governed"]` | Các profile luôn chạy failClosed. Đặt `[]` để quay về cho qua |
 | `claudeSessionDeny` | `true` | Thêm rule `Read(...)` của policy áp dụng mọi agent vào `.claude/settings.json` |
 
@@ -142,15 +144,16 @@ Glob theo kiểu gitignore: `**` đi qua nhiều thư mục, `*` trong một th�
 | `budget-flow-turns` | ● | Flow agent, orchestrator | `maxTurns` 150 |
 | `lean-economy` | ● | Profile lean-delivery | `maxTier` medium |
 | `cost-awareness` | ● | Flow agent | Báo cáo token và tier đã dùng |
-| `secret-read-guard` | ● | Mọi agent | Không đọc `.env`, `secrets/`, khóa, token, `~/.full-speckit/secrets/` |
+| `secret-read-guard` | ● | Mọi agent | Không đọc `.env`, `secrets/` và `secrets.*`, khóa và keystore (`*.pem`, `*.key`, `*.p12`, `*.jks`, `id_rsa*`...), `*.tfvars`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, kubeconfig, `~/.ssh/`, credential của cloud CLI (`~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube/config`, `~/.docker/config.json`), `~/.full-speckit/secrets/` |
 | `project-boundary` | ● | Mọi agent | Không ghi ra ngoài project, trừ `$TMP/**` |
-| `protect-agent-config` | ● | Mọi agent | Không sửa `.specify/harness/`, `.specify/full-speckit/`, định nghĩa agent, skill, cấu hình Claude/Codex/MCP, script/lệnh của extension và trạng thái Spec Kit |
+| `protect-agent-config` | ● | Mọi agent | Không sửa `.specify/harness/`, `.specify/full-speckit/`, định nghĩa agent, skill, command và hook của Claude, cấu hình Claude/Codex/MCP/VS Code, script/lệnh của extension, trạng thái Spec Kit, `.git/`, git hook (`.husky/`, `.pre-commit-config.yaml`) và `.envrc` |
+| `protect-ci-pipelines` | ● | BE, FE, FS, SP | Không sửa pipeline CI (`.github/workflows/`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile`, `.circleci/`); DevOps vẫn được ghi |
 | `write-scope-orchestrator` | ● | Orchestrator | Chỉ ghi `.specify/memory/**`, `specs/status.json` |
 | `write-scope-management` | ● | PM, PO/BA | Chỉ ghi `specs/`, `.specify/`, `docs/`, `/*.md` |
 | `write-scope-architect` | ● | SA | Như trên + `poc/**` |
 | `write-scope-qc` | ● | QC | Như trên + `qa/**`, `test-results/**`, `playwright-report/**` |
 | `tool-usage-audit` | ● | Mọi agent | Ghi nhật ký tool/MCP (trừ Read/Grep/Glob) |
-| `jira-mcp-restricted` | | Role trừ PM, SP | Chặn MCP `atlassian` |
+| `jira-mcp-restricted` | | Role trừ PM, SP | Chặn MCP `atlassian` (kể cả dưới tên có tiền tố như `claude_ai_atlassian` hoặc server của plugin) |
 | `no-web-for-builders` | | BE, FE, FS | Chặn `WebFetch`, `WebSearch` |
 
 `protect-agent-config` không khóa `CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md` và `.specify/templates/` vì extension `agent-context` của Spec Kit và `speckit-brownfield-bootstrap` cập nhật các file này. Team muốn khóa thì thêm vào `denyWritePaths` qua overrides.

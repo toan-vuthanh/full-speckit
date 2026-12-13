@@ -26,6 +26,13 @@ run() {
   "$@"
 }
 
+# Runs a command inside the target project. A dry run against a target that does not exist yet
+# only prints the command (run/run_quiet do nothing else in dry-run mode).
+in_target() {
+  if [[ "$dry_run" == "1" && ! -d "$target_path" ]]; then "$@"; return; fi
+  (cd "$target_path" && "$@")
+}
+
 run_quiet() {
   if [[ "$dry_run" == "1" ]]; then run "$@"; return; fi
   local output
@@ -35,11 +42,18 @@ run_quiet() {
   fi
 }
 
+# Options that take a value must have one (not another option).
+need_value() {
+  if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+    echo "Option $1 needs a value." >&2; usage >&2; exit 2
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --target) target_path="$2"; shift 2 ;;
-    --profile) profile="$2"; shift 2 ;;
-    --integration) integration="$2"; shift 2 ;;
+    --target) need_value "$@"; target_path="$2"; shift 2 ;;
+    --profile) need_value "$@"; profile="$2"; shift 2 ;;
+    --integration) need_value "$@"; integration="$2"; shift 2 ;;
     --skip-init) skip_init=1; shift ;;
     --force) force=1; shift ;;
     --reinstall-extensions) reinstall_extensions=1; shift ;;
@@ -58,6 +72,28 @@ case "$integration" in
   claude|copilot|codex) ;;
   *) echo "Unsupported integration: $integration (use claude, copilot, or codex)" >&2; exit 2 ;;
 esac
+
+# Everything printed from here on also goes to a log, kept in the project as
+# .specify/full-speckit/install.log (not committed) for support.
+clone_path=""
+bundle_tmp=""
+install_log=""
+if [[ "$dry_run" == "0" ]]; then
+  install_log="$(mktemp "${TMPDIR:-/tmp}/full-speckit-install-XXXXXX")"
+  exec 3>&1 4>&2
+  exec > >(tee -a "$install_log") 2>&1
+  tee_pid=$!
+fi
+on_exit() {
+  local status=$?
+  [[ -z "$clone_path" ]] || rm -rf -- "$clone_path"
+  [[ -z "$bundle_tmp" ]] || rm -rf -- "$bundle_tmp"
+  if [[ "$status" != "0" ]]; then
+    echo "Full Speckit install stopped (exit $status). Fix the problem above and rerun the same command: it skips what is already installed." >&2
+    [[ -z "$install_log" ]] || echo "Log: $install_log" >&2
+  fi
+}
+trap on_exit EXIT
 
 if [[ "$no_banner" == "0" ]]; then
   show_starter_banner "./install.sh" "$(tr -d '\r\n' < "$starter_root/VERSION")"
@@ -97,18 +133,26 @@ command -v specify >/dev/null || { echo "specify $min_cli_version+ is required" 
   echo "specify $min_cli_version+ is required" >&2; exit 1;
 }
 
-mkdir -p "$target_path"
-target_path="$(cd "$target_path" && pwd)"
+if [[ -d "$target_path" ]]; then
+  target_path="$(cd "$target_path" && pwd)"
+elif [[ "$dry_run" == "1" ]]; then
+  # Dry run: never create the target; report the absolute path it would get.
+  case "$target_path" in /*) ;; *) target_path="$PWD/$target_path" ;; esac
+  echo "DRY-RUN: mkdir -p $(printf '%q' "$target_path")"
+else
+  mkdir -p "$target_path"
+  target_path="$(cd "$target_path" && pwd)"
+fi
 
 if [[ "$skip_init" == "0" && ! -d "$target_path/.specify" ]]; then
-  if [[ -n "$(find "$target_path" -mindepth 1 -maxdepth 1 -print -quit)" && "$force" == "0" ]]; then
+  if [[ -d "$target_path" && -n "$(find "$target_path" -mindepth 1 -maxdepth 1 -print -quit)" && "$force" == "0" ]]; then
     echo "Target is not empty; pass --force to initialize an existing project." >&2; exit 1
   fi
   init_args=(init --here --integration "$integration" --script sh --ignore-agent-tools)
   [[ "$integration" == "copilot" || "$integration" == "codex" ]] && init_args+=(--integration-options=--skills)
   # The non-empty target guard above preserves safety; --force prevents an interactive init prompt.
   init_args+=(--force)
-  (cd "$target_path" && run_quiet specify "${init_args[@]}")
+  in_target run_quiet specify "${init_args[@]}"
 fi
 
 # Spec Kit works on feature branches, and editor hooks that look for the project root (.git)
@@ -132,7 +176,7 @@ if [[ -f "$integration_state" ]]; then
     fi
     switch_args=(integration switch "$integration" --script sh --force)
     [[ "$integration" == "copilot" || "$integration" == "codex" ]] && switch_args+=(--integration-options=--skills)
-    (cd "$target_path" && run specify "${switch_args[@]}")
+    in_target run specify "${switch_args[@]}"
   fi
 fi
 # No mapfile: macOS ships bash 3.2.
@@ -141,7 +185,26 @@ while IFS= read -r extension_line; do
   extension_ids+=("$extension_line")
 done < <(grep -vE '^[[:space:]]*(#|$)' "$profile_file" | tr -d '\r')
 [[ ${#extension_ids[@]} -gt 0 ]] || { echo "Profile $profile lists no extensions" >&2; exit 1; }
+unknown_ids="$(py_out -c 'import json,sys; known={e["id"] for e in json.load(open(sys.argv[1],encoding="utf-8"))["extensions"]}; print(" ".join(i for i in sys.argv[2:] if i not in known))' "$lock_file" "${extension_ids[@]}")"
+[[ -z "$unknown_ids" ]] || { echo "Profile $profile lists extensions missing from extensions.lock.json: $unknown_ids" >&2; exit 1; }
 echo "[Full Speckit] Installing profile '$profile' (${#extension_ids[@]} extensions)"
+
+# verify_content ID DIR SHA256: the vendored/mirrored folder must match contentSha256 in the lock.
+verify_content() {
+  [[ -n "$3" ]] || return 0
+  "$python_cmd" "$starter_root/lib/tree_hash.py" "$2" "$3" || { echo "Not installing $1: re-extract the bundle (maintainers: refresh the mirror and the lock with upgrade-bundle.ps1)." >&2; exit 1; }
+}
+
+# command_files_present MANIFEST: every 'file:' the extension manifest lists exists (same check as install.ps1).
+command_files_present() {
+  local root line relative
+  root="$(dirname "$1")"
+  while IFS= read -r line; do
+    relative="$(printf '%s' "$line" | sed -E 's/^[[:space:]]*file:[[:space:]]*//; s/^["'"'"']//; s/["'"'"'][[:space:]]*$//; s/[[:space:]]+$//')"
+    [[ -z "$relative" || -e "$root/$relative" ]] || return 1
+  done < <(grep -E '^[[:space:]]*file:' "$1" | tr -d '\r')
+  return 0
+}
 
 manifest_version() {
   py_out - "$1" <<'PY'
@@ -165,17 +228,23 @@ PY
 
 for extension_id in "${extension_ids[@]}"; do
   metadata=()
-  while IFS= read -r metadata_line; do metadata+=("$metadata_line"); done < <(py_out -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); e=next(x for x in d["extensions"] if x["id"]==sys.argv[2]); print(e["version"]); print(e.get("ref","")); print(e.get("repository","")); print(e.get("source","")); print(e.get("mirror","")); print("1" if e.get("bundled") else "0"); print("1" if e.get("onlineOnly") else "0")' "$lock_file" "$extension_id")
-  version="${metadata[0]}"; ref="${metadata[1]:-}"; repository="${metadata[2]:-}"; source_dir="${metadata[3]:-}"; mirror_dir="${metadata[4]:-}"; bundled="${metadata[5]:-0}"; online_only="${metadata[6]:-0}"
-  manifest="$target_path/.specify/extensions/$extension_id/extension.yml"
-  if [[ -f "$manifest" && "$reinstall_extensions" == "0" ]] && grep -Eq "version:[[:space:]]*['\"]?$version['\"]?" "$manifest"; then
-    echo "[Full Speckit] Skipping $extension_id v$version"
-    continue
+  while IFS= read -r metadata_line; do metadata+=("$metadata_line"); done < <(py_out -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); e=next(x for x in d["extensions"] if x["id"]==sys.argv[2]); print(e["version"]); print(e.get("ref","")); print(e.get("repository","")); print(e.get("source","")); print(e.get("mirror","")); print("1" if e.get("bundled") else "0"); print("1" if e.get("onlineOnly") else "0"); print(e.get("commit","")); print(e.get("contentSha256",""))' "$lock_file" "$extension_id")
+  version="${metadata[0]}"; ref="${metadata[1]:-}"; repository="${metadata[2]:-}"; source_dir="${metadata[3]:-}"; mirror_dir="${metadata[4]:-}"; bundled="${metadata[5]:-0}"; online_only="${metadata[6]:-0}"; commit="${metadata[7]:-}"; content_sha256="${metadata[8]:-}"
+  installed_root="$target_path/.specify/extensions/$extension_id"
+  manifest="$installed_root/extension.yml"
+  # --dev installs must not keep nested repository metadata (only inside the extension, never the project's .git).
+  [[ "$dry_run" == "1" || ! -d "$installed_root/.git" ]] || rm -rf -- "$installed_root/.git"
+  if [[ -f "$manifest" && "$reinstall_extensions" == "0" ]] && [[ "$(manifest_version "$manifest")" == "$version" ]]; then
+    if command_files_present "$manifest"; then
+      echo "[Full Speckit] Skipping $extension_id v$version"
+      continue
+    fi
+    echo "WARNING: Reinstalling $extension_id because its manifest references missing command files." >&2
   fi
   if [[ "$bundled" == "1" ]]; then
     # Shipped inside the Spec Kit CLI: resolved locally, no network needed.
     echo "[Full Speckit] Installing $extension_id v$version bundled with the Spec Kit CLI"
-    (cd "$target_path" && run_quiet specify extension add "$extension_id" --force)
+    in_target run_quiet specify extension add "$extension_id" --force
     continue
   fi
   if [[ "$online_only" == "1" && "$offline" == "1" ]]; then
@@ -183,11 +252,11 @@ for extension_id in "${extension_ids[@]}"; do
     continue
   fi
   clone_path="$(mktemp -d "${TMPDIR:-/tmp}/full-speckit-$extension_id-XXXXXX")"
-  trap 'rm -rf -- "$clone_path"' EXIT
   if [[ -n "$source_dir" ]]; then
     [[ -f "$starter_root/$source_dir/extension.yml" ]] || { echo "Vendored source for '$extension_id' is missing: $source_dir" >&2; exit 1; }
     vendored_version="$(manifest_version "$starter_root/$source_dir/extension.yml")"
     [[ "$vendored_version" == "$version" ]] || { echo "Vendored source for '$extension_id' declares version $vendored_version, but extensions.lock.json pins $version." >&2; exit 1; }
+    verify_content "$extension_id" "$starter_root/$source_dir" "$content_sha256"
     echo "[Full Speckit] Installing $extension_id v$version from vendored source $source_dir"
     run cp -R "$starter_root/$source_dir/." "$clone_path/"
   else
@@ -203,6 +272,7 @@ for extension_id in "${extension_ids[@]}"; do
       fi
     fi
     if [[ "$use_mirror" == "1" ]]; then
+      verify_content "$extension_id" "$starter_root/$mirror_dir" "$content_sha256"
       echo "[Full Speckit] Installing $extension_id v$version from offline mirror $mirror_dir"
       run cp -R "$starter_root/$mirror_dir/." "$clone_path/"
     elif [[ "$offline" == "1" ]]; then
@@ -210,6 +280,11 @@ for extension_id in "${extension_ids[@]}"; do
     else
       echo "[Full Speckit] Installing $extension_id v$version from pinned Git tag $ref"
       run git -c advice.detachedHead=false clone --depth 1 --branch "$ref" "$repository" "$clone_path"
+      # Tags can be moved upstream: the clone must be the commit pinned in extensions.lock.json.
+      if [[ "$dry_run" == "0" && -n "$commit" ]]; then
+        cloned_commit="$(git -C "$clone_path" rev-parse HEAD)"
+        [[ "$cloned_commit" == "$commit" ]] || { echo "Tag $ref of $repository now points to $cloned_commit, but extensions.lock.json pins $commit. Not installing $extension_id." >&2; exit 1; }
+      fi
     fi
     if [[ "$dry_run" == "0" ]]; then
       if [[ "$extension_id" == "pr-bridge" ]]; then
@@ -222,15 +297,20 @@ for extension_id in "${extension_ids[@]}"; do
     fi
   fi
   [[ "$dry_run" == "1" ]] || rm -rf -- "$clone_path/.git"
-  (cd "$target_path" && run_quiet specify extension add "$clone_path" --dev --force)
+  in_target run_quiet specify extension add "$clone_path" --dev --force
   rm -rf -- "$clone_path"
-  trap - EXIT
+  clone_path=""
 done
 
-nested_roadmap="$target_path/.specify/extensions/roadmap/.specify"
-[[ ! -d "$nested_roadmap" ]] || rm -rf -- "$nested_roadmap"
-if [[ -d "$target_path/.specify/extensions/roadmap" ]]; then
-  cp -f "$starter_root/configs/roadmap-config.yml" "$target_path/.specify/extensions/roadmap/roadmap-config.yml"
+if [[ "$dry_run" == "0" ]]; then
+  # Roadmap may carry its own nested sample .specify directory.
+  nested_roadmap="$target_path/.specify/extensions/roadmap/.specify"
+  [[ ! -d "$nested_roadmap" ]] || rm -rf -- "$nested_roadmap"
+  # Keep a customised roadmap-config.yml; --force restores the starter default (same as install.ps1).
+  roadmap_config="$target_path/.specify/extensions/roadmap/roadmap-config.yml"
+  if [[ -d "$target_path/.specify/extensions/roadmap" && ( ! -f "$roadmap_config" || "$force" == "1" ) ]]; then
+    cp -f "$starter_root/configs/roadmap-config.yml" "$roadmap_config"
+  fi
 fi
 
 # Profile bundle (preset, workflows, overlay) after extensions: overlays dispatch extension
@@ -238,11 +318,13 @@ fi
 if [[ "$skip_workflows" == "0" ]]; then
   plan_args=(plan "$starter_root" "$profile" "$target_path")
   [[ "$reinstall_extensions" == "1" ]] && plan_args+=(--reinstall)
+  bundle_tmp="$(mktemp -d "${TMPDIR:-/tmp}/full-speckit-bundle-XXXXXX")"
+  export FULL_SPECKIT_BUNDLE_TMP="$bundle_tmp"
   bundle_plan="$(py_out "$starter_root/lib/profile_bundle.py" "${plan_args[@]}")"
   while IFS=$'\t' read -r -a step; do
     [[ ${#step[@]} -gt 0 ]] || continue
     if [[ "${step[0]}" == \#* ]]; then echo "[Full Speckit] ${step[0]#\# }"; continue; fi
-    (cd "$target_path" && run_quiet "${step[@]}")
+    in_target run_quiet "${step[@]}"
   done <<< "$bundle_plan"
 fi
 
@@ -274,6 +356,10 @@ if [[ "$dry_run" == "0" ]]; then
   [[ "$skip_workflows" == "1" ]] && workflows_mode="skip-workflows"
   bash "$starter_root/checks/validate-install.sh" "$target_path" "$profile" "$integration" "$agents_mode" "$workflows_mode"
 fi
+if [[ "$dry_run" == "1" ]]; then
+  echo "Dry run completed; nothing was changed: $target_path ($profile)"
+  exit 0
+fi
 echo "Full Speckit Starter - Multi Agent installed: $target_path ($profile)"
 if [[ "$skip_workflows" == "0" ]]; then
   if [[ "$skip_agents" == "1" ]]; then
@@ -282,5 +368,13 @@ if [[ "$skip_workflows" == "0" ]]; then
     echo "Workflow: commit .specify and the agent folders, then: python3 .specify/harness/run_workflow.py run \"<feature>\" (see docs/WORKFLOW.md)"
   fi
 fi
-
-
+if [[ -n "$install_log" ]]; then
+  # Back to the terminal, so tee sees the end of its input and finishes writing the log
+  # (bash 3.2 cannot wait for it; the last lines may then be missing).
+  exec 1>&3 2>&4 3>&- 4>&-
+  wait "$tee_pid" 2>/dev/null || true
+  mkdir -p "$target_path/.specify/full-speckit"
+  printf 'install.log\n' > "$target_path/.specify/full-speckit/.gitignore"
+  cp -f "$install_log" "$target_path/.specify/full-speckit/install.log" && rm -f -- "$install_log"
+  install_log=""
+fi

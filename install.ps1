@@ -76,6 +76,20 @@ if ($Help) {
     Show-InstallerHelp
     return
 }
+# Everything printed from here on also goes to a log, kept in the project as
+# .specify/full-speckit/install.log (not committed) for support.
+$installLog = $null
+if (-not $DryRun) {
+    $installLog = Join-Path ([IO.Path]::GetTempPath()) ("full-speckit-install-{0}.log" -f [guid]::NewGuid().ToString("N"))
+    try { Start-Transcript -LiteralPath $installLog | Out-Null } catch { $installLog = $null }
+}
+trap {
+    if ($installLog) { try { Stop-Transcript | Out-Null } catch { Write-Verbose "Transcript already stopped." } }
+    Write-Host "Full Speckit install stopped: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Fix the problem above and rerun the same command: it skips what is already installed."
+    if ($installLog) { Write-Host "Log: $installLog" }
+    break
+}
 $lockPath = Join-Path $starterRoot "extensions.lock.json"
 $profilePath = Join-Path $starterRoot ("profiles/{0}.txt" -f $Profile)
 $bannerPath = Join-Path $starterRoot "branding/banner.ps1"
@@ -399,8 +413,9 @@ try {
 
         $installedManifest = Join-Path $target (".specify/extensions/{0}/extension.yml" -f $id)
         if ((Test-Path $installedManifest) -and -not $ReinstallExtensions) {
-            $installedText = Get-Content $installedManifest -Raw
-            if ($installedText -match ('version:\s*[''""]?{0}[''""]?' -f [regex]::Escape($extension.version))) {
+            # Exact comparison with the extension's own version (an unanchored match took 1.0.1 for 1.0.10).
+            $installedInfo = Read-ExtensionManifest $installedManifest
+            if ($installedInfo -and $installedInfo.Version -eq $extension.version) {
                 if (Test-ExtensionCommandFiles $installedManifest) {
                     Write-Step "Skipping $id v$($extension.version) (already installed)"
                     continue
@@ -454,11 +469,20 @@ try {
         $clonePath = Join-Path ([System.IO.Path]::GetTempPath()) ("full-speckit-{0}-{1}" -f $id, [guid]::NewGuid().ToString("N"))
         try {
             if ($vendorSource) {
+                # The vendored/mirrored folder must match contentSha256 in the lock.
+                Assert-LockContent $extension $vendorSource
                 if ($DryRun) { Write-Host ("  DRY-RUN: copy {0} {1}" -f $vendorSource, $clonePath) }
                 else { Copy-Item -LiteralPath $vendorSource -Destination $clonePath -Recurse -Force }
             }
             else {
                 Invoke-Native "git" @("-c", "advice.detachedHead=false", "clone", "--depth", "1", "--branch", $extension.ref, $extension.repository, $clonePath) | Out-Null
+                # Tags can be moved upstream: the clone must be the commit pinned in extensions.lock.json.
+                if (-not $DryRun -and $extension.PSObject.Properties["commit"] -and $extension.commit) {
+                    $clonedCommit = (& git -C $clonePath rev-parse HEAD | Out-String).Trim()
+                    if ($clonedCommit -ne $extension.commit) {
+                        throw "Tag $($extension.ref) of $($extension.repository) now points to $clonedCommit, but extensions.lock.json pins $($extension.commit). Not installing $id."
+                    }
+                }
             }
             if (-not $DryRun) {
                 if (-not $vendorSource -or $isMirror) { Repair-ExtensionCompatibility $id $clonePath }
@@ -551,6 +575,18 @@ if ($ConfigureJira) {
             @("JIRA_URL=$JiraUrl", "JIRA_PERSONAL_TOKEN=$tokenValue", "JIRA_SSL_VERIFY=true"),
             [Text.UTF8Encoding]::new($false)
         )
+        # Only the current user may read the token file.
+        try {
+            if ($env:OS -eq "Windows_NT") {
+                $acl = New-Object Security.AccessControl.FileSecurity
+                $acl.SetAccessRuleProtection($true, $false)
+                $owner = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+                $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($owner, "FullControl", "Allow")))
+                Set-Acl -LiteralPath $secretFile -AclObject $acl
+            }
+            else { & chmod 600 $secretFile }
+        }
+        catch { Write-Warning "Could not restrict access to $secretFile to the current user: $($_.Exception.Message)" }
     }
     $tokenValue = $null
 
@@ -700,5 +736,12 @@ if (-not $SkipWorkflows) {
     }
 }
 Write-Host "Next   : Review docs/USAGE.md in the starter bundle."
+if ($installLog) {
+    Stop-Transcript | Out-Null
+    $logDirectory = Join-Path $target ".specify/full-speckit"
+    New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $logDirectory ".gitignore"), "install.log`n")
+    Move-Item -LiteralPath $installLog -Destination (Join-Path $logDirectory "install.log") -Force
+}
 
 

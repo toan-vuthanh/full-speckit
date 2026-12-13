@@ -172,6 +172,22 @@ class Ops(unittest.TestCase):
         again = run(OPS, self.project, "intake", "-", "--title", "Timeout", stdin="boom\n")
         self.assertIn("--workflow bugfix --name bug-timeout -i slug=timeout", again.stdout)
 
+    def test_intake_redacts_before_truncating_and_keeps_secrets_out_of_names(self):
+        key_block = "-----BEGIN RSA PRIVATE " + "KEY-----\n" + "MIIEowIBAAKCAQEA\n" * 400 + "-----END RSA PRIVATE " + "KEY-----\n"
+        log = ("DB_PASSWORD=hunter2\n"
+               '{"client_secret": "two words here"}\n'
+               "AccountKey=Zm9vYmFyYmF6;EndpointSuffix=core\n"
+               "glpat-abcdefghijklmnopqrst1\n" + key_block + "tail line\n")
+        title = "Crash token=SUPERSECRET1"
+        result = run(OPS, self.project, "intake", "-", "--title", title, stdin=log)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = next((self.project / ".specify" / "intake").glob("*.md"))
+        text = report.read_text(encoding="utf-8")
+        for leaked in ("hunter2", "two words here", "Zm9vYmFyYmF6", "glpat-abc", "MIIEow", "SUPERSECRET1"):
+            self.assertNotIn(leaked, text)
+        self.assertNotIn("supersecret1", report.name)
+        self.assertIn("tail line", text)
+
     def test_retro_reports_metrics_and_saves_lessons(self):
         memory = self.project / ".specify" / "memory" / "project-memory.md"
         memory.parent.mkdir(parents=True)

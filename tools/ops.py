@@ -16,6 +16,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import unicodedata
@@ -34,13 +35,22 @@ tracing = _load_trace()
 
 MAX_LINES, MAX_CHARS = 300, 30000
 REDACTIONS = [
+    # Private key blocks first: whole block, or to the end when the END line is missing.
+    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)"), "[REDACTED-PRIVATE-KEY]"),
     (re.compile(r"(?i)\b(authorization)\s*[:=]\s*(bearer|basic|token)?\s*[^\s,;]+"), r"\1: [REDACTED]"),
     (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
-    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key)"
-                r"(\"?\s*[:=]\s*\"?)[^\s\"',;&]+"), r"\1\2[REDACTED]"),
+    # KEY=value, key: value, "key": "value": the key may carry a prefix (DB_PASSWORD,
+    # AWS_SECRET_ACCESS_KEY, x-api-key); a quoted value is redacted whole, spaces included.
+    (re.compile(r"(?i)\b([A-Za-z0-9_.-]*?(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key"
+                r"|client[_-]?secret|private[_-]?key|credentials?|connection[_-]?string))"
+                r"(\"?'?\s*[:=]\s*)(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;&]+)"), r"\1\2[REDACTED]"),
+    (re.compile(r"(?i)\b(AccountKey|SharedAccessKey|SharedAccessSignature|sig)=[^;&\s\"']+"), r"\1=[REDACTED]"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+"), "[REDACTED-JWT]"),
     (re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b"), "[REDACTED-AWS-KEY]"),
-    (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,})\b"), "[REDACTED-TOKEN]"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}"), "[REDACTED-GOOGLE-KEY]"),
+    (re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"), "[REDACTED-WEBHOOK]"),
+    (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}"
+                r"|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36})\b"), "[REDACTED-TOKEN]"),
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s:/@]+:[^\s@/]+@"), r"\1[REDACTED]@"),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]"),
     (re.compile(r"\b(?:\d[ -]?){13,19}\b"), "[NUMBER]"),
@@ -55,6 +65,13 @@ def redact(text):
     return text, count
 
 
+def shell_join(parts):
+    """A command line the user can paste into their shell (PowerShell/cmd on Windows)."""
+    if os.name == "nt":
+        return " ".join(part if re.fullmatch(r"[A-Za-z0-9_./:=-]+", part) else '"' + part.replace('"', '""') + '"' for part in parts)
+    return " ".join(shlex.quote(part) for part in parts)
+
+
 def slugify(text, fallback="incident"):
     text = text.replace("đ", "d").replace("Đ", "D")
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
@@ -67,12 +84,16 @@ def now():
 
 def command_intake(project, args):
     raw = sys.stdin.read() if args.source_file == "-" else pathlib.Path(args.source_file).read_text(encoding="utf-8", errors="replace")
-    lines = raw.splitlines()
-    truncated = len(lines) > MAX_LINES or len(raw) > MAX_CHARS
+    # Redact the whole text before cutting it: a cut can split a key name or a key block and
+    # hide the secret from the patterns.
+    redacted, hits = redact(raw)
+    lines = redacted.splitlines()
+    truncated = len(lines) > MAX_LINES or len(redacted) > MAX_CHARS
     excerpt = "\n".join(lines[-MAX_LINES:])[-MAX_CHARS:]
-    excerpt, hits = redact(excerpt)
-    title, _ = redact(args.title)
-    slug = slugify(args.slug or args.title)
+    title, title_hits = redact(args.title)
+    hits += title_hits
+    # The slug names the file, the branch and the worktree: never build it from secrets.
+    slug = slugify(redact(args.slug)[0] if args.slug else title)
     stamp = now()
     out = project / ".specify" / "intake"
     out.mkdir(parents=True, exist_ok=True)
@@ -97,17 +118,19 @@ def command_intake(project, args):
     report = f"See {relative}: {title}"
     launcher = project / ".specify" / "harness" / "run_workflow.py"
     bugfix = project / ".specify" / "workflows" / "bugfix" / "workflow.yml"
-    command = [sys.executable, str(launcher), "run", report, "--workflow", "bugfix", "--name", f"bug-{slug}", "-i", f"slug={slug}"]
+    # --include: the worktree only has committed files, and the report is new.
+    run_arguments = ["run", report, "--workflow", "bugfix", "--name", f"bug-{slug}", "-i", f"slug={slug}", "--include", relative]
+    command = [sys.executable, str(launcher), *run_arguments]
     if not bugfix.is_file():
         print("[ops] Workflow 'bugfix' is not installed in this project (profile without the bug extension or -SkipWorkflows).")
         print("[ops] Hand the report to the support flow agent instead, e.g. speckit-role-sp.")
         return 0
     if not launcher.is_file():
-        print(f"[ops] Next: '' | specify workflow run bugfix -i report=\"{report}\" -i slug={slug}")
+        print("[ops] Next: " + shell_join(["specify", "workflow", "run", "bugfix", "-i", f"report={report}", "-i", f"slug={slug}"]))
         return 0
     if not args.run:
-        print(f"[ops] Next (commit the report first so the worktree contains it):")
-        print(f"      python .specify/harness/run_workflow.py run \"{report}\" --workflow bugfix --name bug-{slug} -i slug={slug}")
+        print("[ops] Next:")
+        print("      " + shell_join(["python", ".specify/harness/run_workflow.py", *run_arguments]))
         return 0
     return subprocess.run(command, cwd=project).returncode
 

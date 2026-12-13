@@ -78,7 +78,7 @@ Get-Content .\ticket.txt | python .specify/full-speckit/ops.py intake - --title 
 
 - The result is written to `.specify/intake/<timestamp>-<slug>.md`, containing the title, source, a log excerpt (last 300 lines) and instructions for the agent doing the assessment.
 - Before writing, the tool redacts: passwords/tokens/API keys, `Authorization` headers, JWTs, AWS keys, GitHub/Slack/OpenAI tokens, passwords in URLs, email addresses and long digit sequences such as card numbers. Redaction is pattern-based, so you still need to reread the bug report before committing it.
-- The tool prints the command to run the `bugfix` workflow through the harness launcher (separate worktree, with a `review-assessment` gate before any code is changed). Commit the bug report first so the worktree has it, or add `--run` to run right away.
+- The tool prints the command to run the `bugfix` workflow through the harness launcher (separate worktree, with a `review-assessment` gate before any code is changed). The command copies the report into the worktree (`--include`), so it does not need to be committed first; add `--run` to start it right away. Redaction runs on the whole input before it is cut to the last 300 lines, and the file and branch names are built from the redacted title.
 
 Jira tickets still go through the `speckit-flow-jira-support` flow. `intake` is for sources without a built-in integration, such as monitoring-system alerts, logs or email.
 

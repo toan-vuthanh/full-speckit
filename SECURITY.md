@@ -32,8 +32,17 @@ is available, and credit you in the release notes unless you prefer otherwise.
 - Installers and upgrade scripts (`bootstrap.*`, `install.*`, `upgrade-bundle.ps1`,
   `build-offline-bundle.*`): path traversal, writing outside the target project, unsafe overwrites,
   command injection through options or project paths.
-- Integrity of the offline bundle: SHA-256 checks of uv, CPython and wheels, and pinned extension
-  sources in `extensions.lock.json` / `prerequisites.lock.json`.
+- Integrity of the offline bundle and of what gets installed:
+  - `SHA256SUMS.txt` in each payload covers uv, the CPython tree and the wheels; `bootstrap.*`
+    checks every file, and refuses unlisted files and links that leave their folder, before
+    running anything from the payload. Older zips, whose sums did not cover `python/`, are
+    refused.
+  - Wheels are downloaded with `--require-hashes` from `requirements/offline-*.txt`; online
+    installs use the same files as constraints.
+  - Each extension in `extensions.lock.json` is pinned to a `commit`, and vendored or mirrored
+    copies to a `contentSha256` tree hash, checked before they are copied into a project.
+  - The release zips are not signed yet: their `.sha256` files only detect corruption when they are
+    fetched from the same place as the zip.
 - Credential handling: the Jira token in `~/.full-speckit/secrets/`, MCP registration, and anything
   that could leak a secret into git, logs, agent instructions or evidence bundles
   (`tools/ops.py` redaction, `tools/trace.py` exports).
@@ -52,6 +61,11 @@ is available, and credit you in the release notes unless you prefer otherwise.
 
 - Never commit tokens, passwords, `.env` files or secrets folders; keep credentials out of
   `CLAUDE.md`, `AGENTS.md`, Copilot instructions and Agent Skills.
-- Verify an offline zip against its `.sha256` file before installing it.
+- Verify an offline zip against its `.sha256` file before installing it, and get both from a
+  source you trust (the GitHub release, or your internal artifact store).
+- Installers write `.specify/full-speckit/install.log` (git-ignored). It never contains the Jira
+  token, but it does contain local paths; check it before attaching it to a public issue.
+- `uninstall.sh` / `uninstall.ps1` remove the machine setup and, with `--project` /
+  `-ProjectPath`, the Full Speckit files from a project.
 - Review each customer's AI, MCP, extension-license and data-residency policies before rollout
   ([docs/CUSTOMER-ADOPTION.en.md](docs/CUSTOMER-ADOPTION.en.md)).

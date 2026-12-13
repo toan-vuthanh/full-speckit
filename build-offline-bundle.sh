@@ -7,6 +7,11 @@
 #
 # Usage: bash build-offline-bundle.sh [--platform macos|windows] [--arch arm64|x86_64|all] [--output ZIP]
 #          [--refresh-mirrors] [--skip-zip] [--package-only] [--include-windows] [--skip-verify]
+#          [--skip-validate] [--allow-dirty] [--refresh-requirements]
+# Wheels are fetched with --require-hashes from requirements/offline-<wheel platform>.txt (committed).
+# --refresh-requirements re-resolves those files from PyPI (after a CLI bump): review the diff.
+# The zip holds only files tracked by Git (plus new vendor/mirror files and the offline payload),
+# so local secrets or settings never ship. Commit first, or pass --allow-dirty for a test build.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,8 +23,11 @@ skip_zip=0
 package_only=0
 include_windows=0
 skip_verify=0
+skip_validate=0
+allow_dirty=0
+refresh_requirements=0
 
-usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +39,9 @@ while [[ $# -gt 0 ]]; do
     --package-only) package_only=1; shift ;;
     --include-windows) include_windows=1; shift ;;
     --skip-verify) skip_verify=1; shift ;;
+    --skip-validate) skip_validate=1; shift ;;
+    --allow-dirty) allow_dirty=1; shift ;;
+    --refresh-requirements) refresh_requirements=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
   esac
@@ -48,6 +59,8 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 for tool in curl tar shasum zip python3 git; do
   command -v "$tool" >/dev/null || die "$tool is required"
 done
+git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+  || die "$root is not a Git checkout: the zip is staged from tracked files (git ls-files)."
 
 lock() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8-sig"))
 for k in sys.argv[2].split("."): d=d[k]
@@ -67,12 +80,48 @@ python_dir="$payload/python"
 wheel_dir="$payload/wheels"
 sums="$payload/SHA256SUMS.txt"
 
-payload_manifest() {
-  # SHA256SUMS.txt lines for the payload; python/ is excluded (it rebuilds __pycache__).
-  (cd "$payload" && find . -type f ! -path './python/*' ! -name SHA256SUMS.txt ! -name '.DS_Store' -print \
-    | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r file; do
-        printf '%s  %s\n' "$(shasum -a 256 "$file" | cut -d' ' -f1)" "$file"
-      done)
+payload_manifest() { # payload_manifest [DIR]: SHA256SUMS.txt lines for DIR (default: this platform's payload)
+  # Every file is listed, the bundled CPython included. Skipped: interpreter caches (__pycache__,
+  # rebuilt at run time) and Windows debug symbols (*.pdb, removed from the zip). Must match the
+  # skip rules in bootstrap.sh and bootstrap.ps1.
+  (cd "${1:-$payload}" && find . -name __pycache__ -type d -prune -o \
+      -type f ! -name SHA256SUMS.txt ! -name '.DS_Store' ! -name '*.pdb' -print0 \
+    | LC_ALL=C sort -z | xargs -0 shasum -a 256 | sed 's|  \./|  |')
+}
+
+# Lists the files to ship, NUL-separated: everything Git tracks, plus mirror/vendored extension
+# files that --refresh-mirrors (or upgrade-bundle.ps1 -Apply) created but are not committed yet.
+# Ignored and other untracked files (.env, secrets/, .claude/settings.local.json, ...) never ship.
+stage_tracked_files() {
+  local staging="$1" rel
+  (cd "$root" && {
+    git ls-files -z --cached
+    git ls-files -z --others --exclude-standard -- vendor/mirror vendor/extensions
+  }) | while IFS= read -r -d '' rel; do
+    [[ -e "$root/$rel" || -L "$root/$rel" ]] || continue  # deleted in the working tree
+    mkdir -p "$staging/$(dirname "$rel")"
+    cp -P "$root/$rel" "$staging/$rel"
+  done
+}
+
+# A release is built from committed sources. Changes under vendor/mirror and vendor/extensions are
+# expected right after --refresh-mirrors; anything else must be committed first.
+check_clean_tree() {
+  local dirty
+  dirty="$(git -C "$root" status --porcelain --untracked-files=no -- . ':(exclude)vendor/mirror' ':(exclude)vendor/extensions')"
+  [[ -n "$dirty" ]] || return 0
+  if [[ "$allow_dirty" == "1" ]]; then
+    step "WARNING: --allow-dirty: packaging uncommitted changes:"$'\n'"$dirty"
+  else
+    die "Uncommitted changes to tracked files (commit them, or pass --allow-dirty for a test build):"$'\n'"$dirty"
+  fi
+}
+
+# check_payload_sums DIR: DIR/SHA256SUMS.txt lists exactly the files in DIR, with matching hashes.
+check_payload_sums() {
+  local dir="$1"
+  [[ -f "$dir/SHA256SUMS.txt" ]] || return 1
+  diff <(LC_ALL=C sort -k2 "$dir/SHA256SUMS.txt") <(payload_manifest "$dir" | LC_ALL=C sort -k2) >&2
 }
 
 check_extension_sources() {
@@ -133,11 +182,14 @@ verify_offline_install() {
 
 new_offline_zip() {
   check_extension_sources
-  if command -v pwsh >/dev/null; then
+  if [[ "$skip_validate" == "1" ]]; then
+    step "WARNING: --skip-validate: checks/validate-bundle.ps1 was not run"
+  elif command -v pwsh >/dev/null; then
     pwsh -NoProfile -File "$root/checks/validate-bundle.ps1" -StarterPath "$root" || die "Bundle validation failed; fix it before packaging."
   else
-    step "pwsh not found: skipped checks/validate-bundle.ps1 (extension sources checked)"
+    die "pwsh is required to run checks/validate-bundle.ps1 before packaging (install PowerShell, or pass --skip-validate for a test build)."
   fi
+  check_clean_tree
   local zip_path="$output_path" staging name
   if [[ -z "$zip_path" && "$platform" == "windows" ]]; then
     zip_path="$root/dist/full-speckit-offline-$bundle_version-$(lock offline.wheelPlatform).zip"
@@ -147,15 +199,14 @@ new_offline_zip() {
   zip_path="$(cd "$(dirname "$zip_path")" && pwd)/$(basename "$zip_path")"
   rm -f -- "$zip_path" "$zip_path.sha256"
   staging="$(mktemp -d "${TMPDIR:-/tmp}/full-speckit-offline-XXXXXX")"
-  for entry in "$root"/* "$root"/.[!.]*; do
-    [[ -e "$entry" ]] || continue
-    name="$(basename "$entry")"
-    case "$name" in .git|dist|.upgrade-backup|.install-cache|.pytest_cache|.DS_Store) continue ;; esac
-    cp -R "$entry" "$staging/"
-  done
+  stage_tracked_files "$staging"
   # Each zip carries its own platform's payload (macOS may add the Windows one on request).
-  if [[ "$platform" == "windows" ]]; then rm -rf -- "$staging/vendor/offline-macos"
-  elif [[ "$include_windows" != "1" ]]; then rm -rf -- "$staging/vendor/offline"
+  # The payload is gitignored, so it is added explicitly, and only after it matches its SHA256SUMS.txt.
+  mkdir -p "$staging/vendor"
+  cp -R "$payload" "$staging/vendor/"
+  if [[ "$platform" == "macos" && "$include_windows" == "1" ]]; then
+    check_payload_sums "$root/vendor/offline" || die "vendor/offline differs from its SHA256SUMS.txt; rebuild it (--platform windows) before --include-windows."
+    cp -R "$root/vendor/offline" "$staging/vendor/"
   fi
   find "$staging" \( -name __pycache__ -o -name .pytest_cache \) -type d -prune -exec rm -rf {} +
   find "$staging" -name .DS_Store -type f -delete
@@ -167,7 +218,7 @@ new_offline_zip() {
     rm -rf -- "$staging"
     die "CRLF line endings in shell scripts (re-checkout them from Git):"$'\n'"$crlf"
   fi
-  # Windows CPython debug symbols: not needed at runtime (python/ is not checksummed).
+  # Windows CPython debug symbols: not needed at runtime (left out of SHA256SUMS.txt).
   find "$staging/vendor" -name '*.pdb' -type f -delete 2>/dev/null || true
   # -y keeps the interpreter's relative symlinks; -X drops macOS extended attributes.
   (cd "$staging" && zip -qryX "$zip_path" .)
@@ -187,6 +238,9 @@ if [[ "$package_only" == "1" ]]; then
     die "$payload_rel differs from SHA256SUMS.txt; rebuild without --package-only."
   fi
   step "Offline payload matches SHA256SUMS.txt"
+  # The payload must also match the lock (a CLI bump needs a full rebuild, not --package-only).
+  ls "$wheel_dir"/specify_cli-"$spec_version"-*.whl >/dev/null 2>&1 \
+    || die "$payload_rel has no specify_cli $spec_version wheel (prerequisites.lock.json); rebuild without --package-only."
   [[ "$skip_verify" == "1" ]] || verify_offline_install
   new_offline_zip
   exit 0
@@ -204,15 +258,22 @@ download_checked() { # download_checked URL FILE: fetches URL and its published 
 }
 
 download_wheels() { # download_wheels UV_PLATFORM WHEEL_PLATFORM
-  # pip download --platform evaluates dependency markers (sys_platform, ...) for THIS machine and
-  # would skip e.g. pywin32/colorama for Windows. Resolve for the target with uv, then fetch
-  # exactly that list.
-  local resolved="$work/requirements-$2.txt"
-  step "Downloading wheels for $spec_package==$spec_version ($2, py$python_version)"
-  echo "$spec_package==$spec_version" | "$build_uv" pip compile - --quiet --no-header --no-annotate \
-    --python-platform "$1" --python-version "$python_version" --only-binary :all: -o "$resolved"
+  # The wheel set is pinned, with hashes, in requirements/offline-<WHEEL_PLATFORM>.txt. Resolution
+  # is done for the target platform with uv (pip download --platform would evaluate markers such
+  # as sys_platform for THIS machine), then pip fetches exactly that list and checks every hash.
+  local requirements="$root/requirements/offline-$2.txt"
+  if [[ "$refresh_requirements" == "1" || ! -f "$requirements" ]]; then
+    [[ "$refresh_requirements" == "1" ]] || die "Missing $requirements; run with --refresh-requirements to create it."
+    step "Resolving $spec_package==$spec_version for $2 into requirements/offline-$2.txt (review and commit it)"
+    mkdir -p "$root/requirements"
+    echo "$spec_package==$spec_version" | "$build_uv" pip compile - --quiet --no-header --generate-hashes \
+      --python-platform "$1" --python-version "$python_version" --only-binary :all: -o "$requirements"
+  fi
+  grep -qiE "^(specify-cli|specify_cli)==$spec_version([[:space:]]|$)" "$requirements" \
+    || die "requirements/offline-$2.txt does not pin $spec_package==$spec_version (prerequisites.lock.json); rerun with --refresh-requirements."
+  step "Downloading wheels for $spec_package==$spec_version ($2, py$python_version, hash-checked)"
   "$build_uv" run --no-project --python "$python_version" --with pip -- \
-    python -m pip download --no-deps -r "$resolved" --dest "$wheel_dir" --quiet \
+    python -m pip download --no-deps --require-hashes -r "$requirements" --dest "$wheel_dir" --quiet \
     --only-binary=:all: --platform "$2" --python-version "$python_version" --implementation cp
 }
 
@@ -235,6 +296,18 @@ if [[ "$platform" == "windows" ]]; then
   python_url="$(awk '{ print $2 }' <<< "$listing" | sed 's/-install_only_stripped\.tar\.gz$/-install_only.tar.gz/')"
   step "Downloading $python_name"
   curl -fsSL --retry 3 -o "$work/python.tar.gz" "$python_url"
+  # The URL was rewritten (stripped -> full build), so uv's own hash does not apply: check the
+  # archive against python-build-standalone's published checksums (per-asset .sha256, else the
+  # release's SHA256SUMS).
+  python_asset="${python_url##*/}"
+  if curl -fsSL --retry 3 -o "$work/python.sha256" "$python_url.sha256" 2>/dev/null; then
+    python_expected="$(awk '{ print $1; exit }' "$work/python.sha256")"
+  else
+    curl -fsSL --retry 3 -o "$work/python.SHA256SUMS" "${python_url%/*}/SHA256SUMS" || die "No published checksum for $python_asset"
+    python_expected="$(awk -v f="$python_asset" '$2 == f || $2 == "*" f { print $1; exit }' "$work/python.SHA256SUMS")"
+  fi
+  [[ -n "$python_expected" ]] || die "No published checksum for $python_asset"
+  [[ "$python_expected" == "$(shasum -a 256 "$work/python.tar.gz" | cut -d' ' -f1)" ]] || die "Checksum mismatch for $python_asset"
   mkdir -p "$work/py"
   tar -xzf "$work/python.tar.gz" -C "$work/py"
   [[ -f "$work/py/python/python.exe" ]] || die "python.exe not found in $python_url"
@@ -286,18 +359,28 @@ done
 ls "$wheel_dir"/specify_cli-"$spec_version"-*.whl >/dev/null 2>&1 || die "specify-cli $spec_version wheel was not downloaded."
 
 # 4. Optional: re-snapshot pristine extension mirrors from their pinned tags.
-python3 - "$root" "$refresh_mirrors" <<'PY' | while IFS=$'\t' read -r id ref repository dest; do
+# The snapshot must be the pinned commit with the pinned content (extensions.lock.json); it
+# replaces the old mirror only after both checks pass.
+python3 - "$root" "$refresh_mirrors" <<'PY' | while IFS=$'\t' read -r id ref repository dest commit content; do
 import json, os, sys
 root, refresh = sys.argv[1], sys.argv[2] == "1"
 for ext in json.load(open(os.path.join(root, "extensions.lock.json"), encoding="utf-8"))["extensions"]:
     mirror = ext.get("mirror")
     if mirror and (refresh or not os.path.isfile(os.path.join(root, mirror, "extension.yml"))):
-        print("\t".join([ext["id"], ext["ref"], ext["repository"], os.path.join(root, mirror)]))
+        print("\t".join([ext["id"], ext["ref"], ext["repository"], os.path.join(root, mirror),
+                         ext.get("commit", "-"), ext.get("contentSha256", "-")]))
 PY
   step "Mirroring $id $ref"
+  snapshot="$work/mirror-$id"
+  rm -rf -- "$snapshot"
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "$ref" "$repository" "$snapshot"
+  cloned="$(git -C "$snapshot" rev-parse HEAD)"
+  [[ "$commit" == "-" || "$cloned" == "$commit" ]] || die "Tag $ref of $repository now points to $cloned, but extensions.lock.json pins $commit ($id)."
+  rm -rf -- "$snapshot/.git"
+  [[ "$content" == "-" ]] || python3 "$root/lib/tree_hash.py" "$snapshot" "$content" || die "Snapshot of $id differs from contentSha256 in extensions.lock.json."
   rm -rf -- "$dest"
-  git -c advice.detachedHead=false clone -q --depth 1 --branch "$ref" "$repository" "$dest"
-  rm -rf -- "$dest/.git"
+  mkdir -p "$(dirname "$dest")"
+  mv "$snapshot" "$dest"
 done
 check_extension_sources
 

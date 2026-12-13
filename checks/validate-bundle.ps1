@@ -13,7 +13,7 @@ $versionPath = Join-Path $root "VERSION"
 $prerequisiteLockPath = Join-Path $root "prerequisites.lock.json"
 $failures = @()
 
-foreach ($requiredFile in @("bootstrap.ps1", "bootstrap.sh", "install.ps1", "install.sh", "upgrade-bundle.ps1", "build-offline-bundle.ps1", "build-offline-bundle.sh", "lib/manifest.ps1", "prerequisites.lock.json", "extensions.lock.json", "bundle.yml", "VERSION", "docs/MULTI-AGENT.md", "docs/AGENTS.md", "branding/banner.ps1", "branding/banner.sh", "agents/install-agents.ps1", "agents/install_agents.py", "agents/shared/common.md", "agents/shared/runtime-claude.md", "agents/shared/runtime-copilot.md", "agents/shared/runtime-codex.md", "harness/harness.json", "harness/hooks/harness_hook.py", "harness/hooks/run-hook.sh", "harness/run_workflow.py", "docs/HARNESS.md", "lib/profile_bundle.py", "docs/WORKFLOW.md", "tools/trace.py", "tools/ops.py", "tools/env_check.py", "tools/fleet.py", "tools/templates/project-memory.md", "ci/github/speckit-trace.yml", "docs/LIFECYCLE.md")) {
+foreach ($requiredFile in @("bootstrap.ps1", "bootstrap.sh", "install.ps1", "install.sh", "upgrade-bundle.ps1", "build-offline-bundle.ps1", "build-offline-bundle.sh", "lib/manifest.ps1", "lib/tree_hash.py", "lib/remove_project.py", "uninstall.sh", "uninstall.ps1", "requirements/offline-win_amd64.txt", "requirements/offline-macosx_11_0_arm64.txt", "requirements/offline-macosx_11_0_x86_64.txt", "prerequisites.lock.json", "extensions.lock.json", "bundle.yml", "VERSION", "docs/MULTI-AGENT.md", "docs/AGENTS.md", "branding/banner.ps1", "branding/banner.sh", "agents/install-agents.ps1", "agents/install_agents.py", "agents/shared/common.md", "agents/shared/runtime-claude.md", "agents/shared/runtime-copilot.md", "agents/shared/runtime-codex.md", "harness/harness.json", "harness/hooks/harness_hook.py", "harness/hooks/run-hook.sh", "harness/run_workflow.py", "docs/HARNESS.md", "lib/profile_bundle.py", "docs/WORKFLOW.md", "tools/trace.py", "tools/ops.py", "tools/env_check.py", "tools/fleet.py", "tools/templates/project-memory.md", "ci/github/speckit-trace.yml", "docs/LIFECYCLE.md")) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $requiredFile))) {
         $failures += "Missing required bundle file: $requiredFile"
     }
@@ -40,6 +40,27 @@ foreach ($textFile in $ownedTextFiles) {
 $lock = Get-Content $lockPath -Raw | ConvertFrom-Json
 $lockIds = @($lock.extensions | ForEach-Object { $_.id })
 if (($lockIds | Select-Object -Unique).Count -ne $lockIds.Count) { $failures += "Duplicate extension IDs in extensions.lock.json" }
+# Supply chain: Git pins name an exact commit (tags can move), and every folder installed offline
+# matches the content hash recorded when it was mirrored (lib/tree_hash.py, Get-TreeSha256).
+foreach ($entry in $lock.extensions) {
+    if (Test-LockBundled $entry) { continue }
+    if (-not ($entry.PSObject.Properties["commit"] -and [string]$entry.commit -match '^[0-9a-f]{40}$')) {
+        $failures += "extensions.lock.json: '$($entry.id)' has no 40-character commit SHA for $($entry.ref)"
+    }
+    $offlineFolder = Get-LockOfflineSource $entry
+    if (-not $offlineFolder) { continue }
+    if (-not ($entry.PSObject.Properties["contentSha256"] -and $entry.contentSha256)) {
+        $failures += "extensions.lock.json: '$($entry.id)' has no contentSha256 for $offlineFolder"
+        continue
+    }
+    $offlinePath = Join-Path $root $offlineFolder
+    if (Test-Path -LiteralPath $offlinePath) {
+        $actualContent = Get-TreeSha256 $offlinePath
+        if ($actualContent -ne ([string]$entry.contentSha256).ToLowerInvariant()) {
+            $failures += "$offlineFolder does not match contentSha256 of '$($entry.id)' in extensions.lock.json (got $actualContent)"
+        }
+    }
+}
 
 $profiles = Get-ChildItem (Join-Path $root "profiles") -Filter "*.txt"
 foreach ($profile in $profiles) {
@@ -363,8 +384,13 @@ foreach ($profile in $profiles) {
     }
 }
 
-$nativeValidation = & specify bundle validate --path $root --offline 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0) { $failures += "Native bundle validation failed: $nativeValidation" }
+if (Get-Command specify -ErrorAction SilentlyContinue) {
+    $nativeValidation = & specify bundle validate --path $root --offline 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { $failures += "Native bundle validation failed: $nativeValidation" }
+}
+else {
+    $failures += "The Spec Kit CLI ('specify') is not on PATH, so 'specify bundle validate' could not run. Install the pinned CLI first."
+}
 
 $profileCounts = @{}
 foreach ($profile in $profiles) { $profileCounts[$profile.BaseName] = @(Get-Content $profile.FullName | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith("#") }).Count }

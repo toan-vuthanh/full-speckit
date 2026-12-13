@@ -10,6 +10,7 @@ param(
     [string]$CoreRepository = "https://github.com/github/spec-kit",
     [string]$CatalogUrl = "https://raw.githubusercontent.com/github/spec-kit/main/extensions/catalog.community.json",
     [switch]$SkipValidation,
+    [string[]]$AcceptRepositoryMove = @(),
     [Alias("h")]
     [switch]$Help
 )
@@ -64,6 +65,9 @@ Options:
   -CoreRepository <url>      Spec Kit repository. Default: github/spec-kit.
   -CatalogUrl <url>          Community extension catalog URL.
   -SkipValidation            Do not run checks/validate-bundle.ps1 afterwards.
+  -AcceptRepositoryMove <ids> Follow the community catalog when it lists another
+                             repository for these extensions. Without it a move
+                             is only reported and the pinned repository is kept.
 
 Help:
   -Help, -h                  Show this help and exit.
@@ -249,6 +253,8 @@ function Update-ExtensionMirror([string]$ExtensionId, [string]$Repository, [stri
     try {
         $cloned = Get-NativeOutput "git" @("-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", $Ref, $Repository, $staging)
         if ($null -eq $cloned -or -not (Test-Path -LiteralPath $staging)) { throw "Cannot clone $Repository at $Ref to refresh the $ExtensionId mirror." }
+        $commit = (@(Get-NativeOutput "git" @("-C", $staging, "rev-parse", "HEAD")) -join "").Trim()
+        if ($commit -notmatch '^[0-9a-f]{40}$') { throw "Cannot read the commit of $Repository at $Ref." }
         Remove-Tree (Join-Path $staging ".git")
         $manifest = Read-ExtensionManifest (Join-Path $staging "extension.yml")
         if (-not $manifest -or $manifest.Version -ne $ExpectedVersion) {
@@ -257,7 +263,8 @@ function Update-ExtensionMirror([string]$ExtensionId, [string]$Repository, [stri
         Remove-Tree $destination
         New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
         Copy-Item -LiteralPath $staging -Destination $destination -Recurse -Force
-        Write-Step "Refreshed mirror $MirrorPath ($ExtensionId $Ref)"
+        Write-Step "Refreshed mirror $MirrorPath ($ExtensionId $Ref @ $($commit.Substring(0, 12)))"
+        return [pscustomobject]@{ Commit = $commit; ContentSha256 = (Get-TreeSha256 $destination) }
     }
     finally {
         Remove-Tree $staging
@@ -340,6 +347,9 @@ function Save-ExtensionLock([string]$GeneratedFor, [hashtable]$Plans) {
                 $record.version = $plan.Version
                 if ($plan.PSObject.Properties["Ref"] -and $plan.Ref) {
                     $record.ref = $plan.Ref
+                    # Pinned by commit (tags can move) and, for mirrors, by content hash.
+                    if ($plan.PSObject.Properties["Commit"] -and $plan.Commit) { $record.commit = $plan.Commit }
+                    if ($plan.PSObject.Properties["ContentSha256"] -and $plan.ContentSha256) { $record.contentSha256 = $plan.ContentSha256 }
                     $record.repository = $plan.Repository
                     $record.downloadUrl = "{0}/archive/refs/tags/{1}.zip" -f $plan.Repository, $plan.Ref
                 }
@@ -362,7 +372,7 @@ function Save-Prerequisites {
 }
 
 function Get-BackupFiles {
-    $files = @($lockPath, $prerequisiteLockPath, $bundlePath, $versionPath, (Join-Path $starterRoot "README.md"), (Join-Path $starterRoot "vendor/README.md"))
+    $files = @($lockPath, $prerequisiteLockPath, $bundlePath, $versionPath, (Join-Path $starterRoot "README.md"), (Join-Path $starterRoot "README.vi.md"), (Join-Path $starterRoot "THIRD_PARTY_NOTICES.md"), (Join-Path $starterRoot "vendor/README.md"))
     $docsDir = Join-Path $starterRoot "docs"
     foreach ($filter in @("*.md", "*.docx")) {
         $files += @(Get-ChildItem -LiteralPath $docsDir -Filter $filter -File | ForEach-Object { $_.FullName })
@@ -372,7 +382,7 @@ function Get-BackupFiles {
 }
 
 function Backup-BundleFiles([string[]]$MirrorPaths = @()) {
-    $backupDir = Join-Path ([IO.Path]::GetTempPath()) ("speckit-upgrade-backup/" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+    $backupDir = Join-Path ([IO.Path]::GetTempPath()) ("speckit-upgrade-backup/" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
     $rootPrefix = [IO.Path]::GetFullPath($starterRoot).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     foreach ($file in Get-BackupFiles) {
         $relative = [IO.Path]::GetFullPath($file).Substring($rootPrefix.Length)
@@ -651,8 +661,15 @@ foreach ($id in $selectedIds) {
     $catalogEntry = $null
     if ($catalog -and $catalog.PSObject.Properties[$id]) { $catalogEntry = $catalog.$id }
     if ($catalogEntry -and $catalogEntry.repository -and $catalogEntry.repository.TrimEnd('/') -ne $repository.TrimEnd('/')) {
-        $notes += "repository moved to $($catalogEntry.repository)"
-        $repository = $catalogEntry.repository.TrimEnd('/')
+        # The catalog is fetched from a branch: a changed entry must never re-point the pin by
+        # itself (it could name someone else's fork). Review the new repository, then opt in.
+        if ($AcceptRepositoryMove -contains $id) {
+            $notes += "repository moved to $($catalogEntry.repository) (accepted)"
+            $repository = $catalogEntry.repository.TrimEnd('/')
+        }
+        else {
+            $notes += "catalog lists another repository, $($catalogEntry.repository); kept the pinned one (review it, then rerun with -AcceptRepositoryMove $id)"
+        }
     }
 
     Write-Step "Checking $id"
@@ -757,15 +774,37 @@ foreach ($id in ($plannedExtensions.Keys | Sort-Object)) {
 }
 
 $backupDir = Backup-BundleFiles -MirrorPaths @($mirrorUpdates | ForEach-Object { $_.Path })
+# 'finally' (not only 'catch') so Ctrl+C or a terminating error also restores the backup.
+$upgradeCompleted = $false
 try {
+    # Mirrors first: the lock records the commit and content hash of each new snapshot.
+    foreach ($update in $mirrorUpdates) {
+        $snapshot = Update-ExtensionMirror $update.Id $update.Plan.Repository $update.Plan.Ref $update.Path $update.Plan.Version
+        $update.Plan | Add-Member -NotePropertyName Commit -NotePropertyValue $snapshot.Commit -Force
+        $update.Plan | Add-Member -NotePropertyName ContentSha256 -NotePropertyValue $snapshot.ContentSha256 -Force
+    }
+    # Pins that are not mirrored (online-only) still record the commit their tag points to today.
+    foreach ($id in $plannedExtensions.Keys) {
+        $plan = $plannedExtensions[$id]
+        if (-not ($plan.PSObject.Properties["Ref"] -and $plan.Ref) -or ($plan.PSObject.Properties["Commit"] -and $plan.Commit)) { continue }
+        $remote = @(Get-NativeOutput "git" @("ls-remote", $plan.Repository, "refs/tags/$($plan.Ref)", "refs/tags/$($plan.Ref)^{}")) -join "`n"
+        $peeled = [regex]::Match($remote, '(?m)^([0-9a-f]{40})\s+refs/tags/' + [regex]::Escape($plan.Ref) + '\^\{\}')
+        $direct = [regex]::Match($remote, '(?m)^([0-9a-f]{40})\s+refs/tags/' + [regex]::Escape($plan.Ref) + '\s*$')
+        $commit = if ($peeled.Success) { $peeled.Groups[1].Value } elseif ($direct.Success) { $direct.Groups[1].Value } else { $null }
+        if (-not $commit) { throw "Cannot resolve the commit of $($plan.Repository) tag $($plan.Ref)." }
+        $plan | Add-Member -NotePropertyName Commit -NotePropertyValue $commit -Force
+    }
     Write-Step "Writing extensions.lock.json"
     Save-ExtensionLock $newCore $plannedExtensions
-    foreach ($update in $mirrorUpdates) {
-        Update-ExtensionMirror $update.Id $update.Plan.Repository $update.Plan.Ref $update.Path $update.Plan.Version
-    }
 
     $extensionPins = @{}
     foreach ($id in $plannedExtensions.Keys) { $extensionPins[$id] = $plannedExtensions[$id].Version }
+    # Workflows packaged inside the CLI (bugfix, assess): profile bundles pin their exact versions,
+    # so a CLI bump must re-pin them too. Only IDs present in provides.workflows are rewritten.
+    $workflowPins = @{}
+    if ($coreChanges -and $coreSnapshot -and $coreSnapshot.Workflows) {
+        foreach ($workflowId in $coreSnapshot.Workflows.Keys) { $workflowPins[[string]$workflowId] = [string]$coreSnapshot.Workflows[$workflowId] }
+    }
     $speckitRequirement = $null
 
     if ($coreChanges) {
@@ -778,7 +817,8 @@ try {
 
         # A version may end a sentence ("1.2.3."), but must not be part of a longer one ("1.2.30", "1.2.3.4").
         $oldCorePattern = '(?<![\d.]){0}(?!\d|\.\d)' -f [regex]::Escape($oldCore)
-        foreach ($document in @(Get-Item (Join-Path $starterRoot "README.md")) + @(Get-ChildItem (Join-Path $starterRoot "docs") -Filter "*.md") + @(Get-Item (Join-Path $starterRoot "vendor/README.md") -ErrorAction SilentlyContinue)) {
+        # vendor/README.md is left alone: it records which CLI release rejected upstream manifests (history, not a pin).
+        foreach ($document in @(Get-Item (Join-Path $starterRoot "README.md")) + @(Get-Item (Join-Path $starterRoot "README.vi.md") -ErrorAction SilentlyContinue) + @(Get-Item (Join-Path $starterRoot "THIRD_PARTY_NOTICES.md") -ErrorAction SilentlyContinue) + @(Get-ChildItem (Join-Path $starterRoot "docs") -Filter "*.md")) {
             $documentText = [IO.File]::ReadAllText($document.FullName)
             if ([regex]::IsMatch($documentText, $oldCorePattern)) {
                 Write-TextFile $document.FullName ([regex]::Replace($documentText, $oldCorePattern, $newCore))
@@ -793,7 +833,7 @@ try {
     Write-Step "Writing bundle manifests and VERSION $BundleVersion"
     foreach ($manifest in @($bundlePath) + @(Get-ProfileBundleManifests)) {
         $manifestText = [IO.File]::ReadAllText($manifest)
-        Write-TextFile $manifest (Update-BundleManifestText $manifestText $extensionPins $BundleVersion $speckitRequirement)
+        Write-TextFile $manifest (Update-BundleManifestText -Text $manifestText -ExtensionPins $extensionPins -WorkflowPins $workflowPins -BundleVersion $BundleVersion -SpeckitRequirement $speckitRequirement)
     }
     Write-TextFile $versionPath $BundleVersion
 
@@ -813,12 +853,20 @@ try {
     }
 
     Invoke-BundleValidation
+    $upgradeCompleted = $true
 }
-catch {
-    Restore-BundleFiles $backupDir
-    Write-Warning "Upgrade failed; bundle files restored from $backupDir"
-    throw
+finally {
+    if (-not $upgradeCompleted) {
+        # Report a failed restore without hiding the error that triggered it.
+        try {
+            Restore-BundleFiles $backupDir
+            Write-Warning "Upgrade failed; bundle files restored from $backupDir"
+        }
+        catch {
+            Write-Warning "Upgrade failed AND restoring from $backupDir failed: $($_.Exception.Message). Restore the files from that folder by hand."
+        }
+    }
 }
 Write-Host "Backup: $backupDir" -ForegroundColor DarkGray
 Write-Host ""
-Write-Host "Next: install the bundle into a sandbox project with .\install.ps1 -Force, run checks\validate-install.ps1 on it, then follow docs/MAINTAINER.md." -ForegroundColor Yellow
+Write-Host "Next: when the CLI or uv changed, rebuild the offline payloads with -RefreshRequirements / --refresh-requirements (review the requirements/ diff; never -PackageOnly), install the bundle into a sandbox project with .\install.ps1 -Force, run checks\validate-install.ps1 on it, then follow docs/MAINTAINER.md." -ForegroundColor Yellow

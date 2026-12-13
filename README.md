@@ -44,7 +44,8 @@ auditors. Full Speckit packages that:
 bash bootstrap.sh --offline --target ~/work/customer-project --profile full-governed --integration claude --force
 ```
 
-**Linux / any machine with Git, uv, Spec Kit 1.4.5+ and python3**:
+**Linux (online only) / any machine with Git, uv, Spec Kit 1.4.5+ and python3**. There is no
+offline payload for Linux; the installer needs network access to github.com for the extensions:
 
 ```bash
 bash install.sh --target ~/work/customer-project --profile full-governed --integration claude --force
@@ -53,6 +54,11 @@ bash install.sh --target ~/work/customer-project --profile full-governed --integ
 Use `copilot` or `codex` instead of `claude`. Preview without changing anything with `-DryRun` /
 `--dry-run`; list every option with `-Help` / `--help`. Offline releases are published as zips on
 the Releases page (they are not committed).
+
+If an install stops, fix the reported problem and rerun the same command: finished steps are
+skipped. The output is kept in `.specify/full-speckit/install.log`. To remove Full Speckit, run
+`bash uninstall.sh [--project DIR]` or `.\uninstall.ps1 [-ProjectPath DIR]` (`--help` lists what
+is removed and what is kept).
 
 Then deliver a feature through the gated workflow:
 

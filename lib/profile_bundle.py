@@ -116,7 +116,9 @@ def install_dir_for(starter_root, profile, bundle_dir, bundle, project):
                      if not os.path.isfile(os.path.join(project, ".specify", "extensions", ext, "extension.yml")))
     if not skipped:
         return bundle_dir
-    copy = os.path.join(tempfile.mkdtemp(prefix="full-speckit-bundle-"), profile)
+    # install.sh passes a folder it removes on exit (the copy must outlive this process).
+    parent = os.environ.get("FULL_SPECKIT_BUNDLE_TMP") or None
+    copy = os.path.join(tempfile.mkdtemp(prefix="full-speckit-bundle-", dir=parent), profile)
     shutil.copytree(bundle_dir, copy)
     manifest = os.path.join(copy, "bundle.yml")
     with open(manifest, encoding="utf-8-sig") as handle:

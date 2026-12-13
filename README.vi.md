@@ -155,7 +155,9 @@ Máy đã có Git, uv, Spec Kit `1.4.5+` và `python3` thì gọi thẳng instal
 bash install.sh --target ~/work/customer-project --profile full-governed --integration claude --force
 ```
 
-Luôn gọi qua `bash` (chạy được với bash 3.2 mặc định của macOS), không cần `chmod`. Trên Linux: cài Git, uv, Spec Kit, `python3` rồi dùng `install.sh`. Jira MCP (`-ConfigureJira`) chỉ có trong `bootstrap.ps1`.
+Luôn gọi qua `bash` (chạy được với bash 3.2 mặc định của macOS), không cần `chmod`. Trên Linux chỉ cài online (không có payload offline cho Linux, installer cần truy cập github.com để lấy extension): cài Git, uv, Spec Kit, `python3` rồi dùng `install.sh`. Jira MCP (`-ConfigureJira`) chỉ có trong `bootstrap.ps1`.
+
+Nếu cài bị dừng giữa chừng, sửa lỗi được báo rồi chạy lại đúng lệnh cũ: các bước đã xong sẽ được bỏ qua. Output được lưu ở `.specify/full-speckit/install.log`. Gỡ Full Speckit bằng `bash uninstall.sh [--project DIR]` hoặc `.\uninstall.ps1 [-ProjectPath DIR]` (`--help` liệt kê những gì bị gỡ và những gì được giữ lại).
 
 ## Kiểm tra
 

@@ -132,11 +132,11 @@
       "id": "secret-read-guard",
       "description": "Chặn đọc file secret.",
       "agents": ["*"],
-      "access": { "denyReadPaths": ["*.env", ".env*", "**/secrets/**", "*.pem", "*.key", "*.pfx", "*.token", "~/.full-speckit/secrets/**"] }
+      "access": { "denyReadPaths": ["*.env", ".env*", "**/secrets", "**/secrets/**", "secrets.json", "secrets.yml", "secrets.yaml", "*.pem", "*.key", "*.pfx", "*.p12", "*.jks", "*.keystore", "*.token", "*.tfvars", "id_rsa*", "id_ecdsa*", "id_ed25519*", ".npmrc", ".pypirc", ".netrc", "_netrc", ".git-credentials", "kubeconfig", "~/.ssh/**", "~/.aws/credentials", "~/.aws/config", "~/.azure/**", "~/.config/gcloud/**", "~/.kube/config", "~/.docker/config.json", "~/.full-speckit/secrets/**"] }
     },
     {
       "id": "protect-agent-config",
-      "description": "Không agent nào được sửa harness, định nghĩa agent, skill, cấu hình agent CLI/MCP hay phần lõi của Spec Kit và extension.",
+      "description": "Không agent nào được sửa harness, định nghĩa agent, skill, hook (git, Claude, husky, pre-commit, direnv), cấu hình agent CLI/MCP/IDE hay phần lõi của Spec Kit và extension: đó là chỗ code có thể tự chạy ngoài harness.",
       "agents": ["*"],
       "access": {
         "denyWritePaths": [
@@ -155,8 +155,15 @@
           ".specify/presets/**",
           ".claude/agents/**",
           ".claude/skills/**",
+          ".claude/commands/**",
+          ".claude/hooks/**",
           ".claude/settings.json",
           ".claude/settings.local.json",
+          ".git/**",
+          ".husky/**",
+          ".pre-commit-config.yaml",
+          ".envrc",
+          ".vscode/*.json",
           ".github/agents/**",
           ".github/skills/**",
           ".codex/**",
@@ -165,6 +172,12 @@
           ".mcp.json"
         ]
       }
+    },
+    {
+      "id": "protect-ci-pipelines",
+      "description": "Pipeline CI/CD chạy với quyền của repo: chỉ DevOps (speckit-role-do) được sửa; role build/support ủy quyền cho DevOps.",
+      "agents": ["speckit-role-be", "speckit-role-fe", "speckit-role-fs", "speckit-role-sp"],
+      "access": { "denyWritePaths": [".github/workflows/**", ".gitlab-ci.yml", "azure-pipelines.yml", "Jenkinsfile", ".circleci/**"] }
     },
     {
       "id": "project-boundary",

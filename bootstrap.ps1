@@ -96,10 +96,29 @@ function Write-Step([string]$Message) {
     Write-Host ("[Full Speckit bootstrap] {0}" -f $Message) -ForegroundColor Cyan
 }
 
+function Test-PayloadFileSkipped([string]$RelativePath) {
+    # Files the payload manifest leaves out (same rule as Get-PayloadManifest in build-offline-bundle.ps1).
+    $segments = $RelativePath.Replace('\', '/').Split('/')
+    $name = $segments[-1]
+    return ($RelativePath.Replace('\', '/') -eq "SHA256SUMS.txt") -or ($name -eq ".DS_Store") -or
+        ($name -like "*.pdb") -or ($segments -contains "__pycache__")
+}
+
+function Get-PayloadPythonStamp([string]$PayloadRoot) {
+    # Fingerprint of the bundled interpreter: the SHA256SUMS.txt lines under python/.
+    $lines = @(Get-Content -LiteralPath (Join-Path $PayloadRoot "SHA256SUMS.txt") -Encoding ascii | Where-Object { $_ -match '^[0-9a-fA-F]{64}  python/' } | Sort-Object)
+    if ($lines.Count -eq 0) { throw "SHA256SUMS.txt does not cover python/. Rebuild the offline zip with the current build-offline-bundle.ps1 (older zips did not checksum python/)." }
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
 function Test-OfflinePayload([string]$PayloadRoot) {
     # Verifies vendor/offline against SHA256SUMS.txt written by build-offline-bundle.ps1.
-    # The manifest covers every file except python/ (excluded at build time). Unlisted
-    # files are rejected too: uv resolves wheels from the folder, so an extra wheel would be used.
+    # The manifest covers every file, the bundled CPython included; only interpreter caches
+    # (__pycache__) and debug symbols (*.pdb) are skipped. Unlisted files are rejected too:
+    # uv resolves wheels from the folder, so an extra wheel would be used.
     $sumsFile = Join-Path $PayloadRoot "SHA256SUMS.txt"
     if (-not (Test-Path -LiteralPath $sumsFile -PathType Leaf)) {
         throw "Offline payload has no SHA256SUMS.txt. Use the offline zip built by build-offline-bundle.ps1."
@@ -131,9 +150,8 @@ function Test-OfflinePayload([string]$PayloadRoot) {
         $actual = (Get-FileHash -LiteralPath $entry.Full -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actual -ne $entry.Hash) { $problems.Add("checksum mismatch: $($entry.Relative)") }
     }
-    $pythonRoot = Join-Path $rootFull "python"
-    Get-ChildItem -LiteralPath $PayloadRoot -Recurse -File |
-        Where-Object { $_.Name -ne "SHA256SUMS.txt" -and -not $_.FullName.StartsWith($pythonRoot, [StringComparison]::OrdinalIgnoreCase) } |
+    Get-ChildItem -LiteralPath $PayloadRoot -Recurse -File -Force |
+        Where-Object { -not (Test-PayloadFileSkipped $_.FullName.Substring($rootFull.Length)) } |
         ForEach-Object {
             if (-not $expected.ContainsKey($_.FullName.ToLowerInvariant())) {
                 $problems.Add("not in SHA256SUMS.txt: $($_.FullName.Substring($rootFull.Length).Replace('\', '/'))")
@@ -371,14 +389,29 @@ if ($shouldInstallSpecify) {
     $packageSpec = "{0}=={1}" -f $prerequisites.specifyCli.package, $SpecifyVersion
     $uvCommand = if ($uv) { $uv.Source } else { "uv" }
     $arguments = @("tool", "install", "--force", $packageSpec)
+    # Same dependency set as the offline payload (requirements/offline-<platform>.txt, with hashes),
+    # online too, unless another CLI version was requested.
+    $constraintsPath = Join-Path $starterRoot ("requirements/offline-{0}.txt" -f $prerequisites.offline.wheelPlatform)
+    if ((Test-Path -LiteralPath $constraintsPath) -and $SpecifyVersion -eq $prerequisites.specifyCli.version) {
+        $arguments += @("--constraints", $constraintsPath)
+    }
     if ($Offline) {
         # Copy the standalone interpreter to a stable per-user location: the tool venv
         # keeps pointing at it after the extracted bundle folder is deleted.
-        $pythonHome = Join-Path $env:LOCALAPPDATA ("FullSpeckit\python-{0}" -f $prerequisites.offline.pythonVersion)
-        if (-not $DryRun -and -not (Test-Path -LiteralPath $pythonHome)) {
-            Write-Step "Installing bundled Python $($prerequisites.offline.pythonVersion) into $pythonHome"
+        # Keyed on the full interpreter build (cpython-3.12.13-...), and re-copied when the copy
+        # does not come from this payload, so a patch release or a tampered copy is replaced.
+        $payloadPython = Get-ChildItem -LiteralPath (Join-Path $offlinePayload "python") -Directory | Sort-Object Name | Select-Object -First 1
+        if (-not $payloadPython) { throw "Offline payload has no Python in $offlinePayload\python." }
+        $pythonHome = Join-Path $env:LOCALAPPDATA ("FullSpeckit\{0}" -f $payloadPython.Name)
+        $pythonStamp = Get-PayloadPythonStamp $offlinePayload
+        $stampPath = Join-Path $pythonHome ".full-speckit-payload.sha256"
+        $pythonCurrent = (Test-Path -LiteralPath $stampPath) -and ((Get-Content -LiteralPath $stampPath -Raw).Trim() -eq $pythonStamp)
+        if (-not $DryRun -and -not $pythonCurrent) {
+            Write-Step "Installing bundled Python $($payloadPython.Name) into $pythonHome"
+            if (Test-Path -LiteralPath $pythonHome) { Remove-Item -LiteralPath $pythonHome -Recurse -Force }
             New-Item -ItemType Directory -Path $pythonHome -Force | Out-Null
-            Copy-Item -Path (Join-Path $offlinePayload "python\*") -Destination $pythonHome -Recurse -Force
+            Copy-Item -Path (Join-Path $payloadPython.FullName "*") -Destination $pythonHome -Recurse -Force
+            [IO.File]::WriteAllText($stampPath, $pythonStamp)
         }
         $pythonExe = Get-ChildItem -LiteralPath $pythonHome -Recurse -Filter python.exe -File -ErrorAction SilentlyContinue | Select-Object -First 1
         $pythonPath = if ($pythonExe) { $pythonExe.FullName } else { Join-Path $pythonHome "python.exe" }

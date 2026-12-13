@@ -117,31 +117,40 @@ bundled_python=""
 prerequisites_ready=1
 
 if [[ "$offline" == "1" ]]; then
-  # A Python is needed to read the lock file before the bundled one is installed: use the payload's.
-  case "$arch" in arm64) py_arch=aarch64 ;; *) py_arch=x86_64 ;; esac
-  payload_python_dir="$(find "$starter_root/vendor/offline-macos/python" -maxdepth 1 -type d -name "cpython-*-macos-$py_arch-none" 2>/dev/null | head -1)"
-  [[ -n "$payload_python_dir" ]] || die "Offline payload has no Python for $arch in vendor/offline-macos/python. Use the macOS offline zip built by build-offline-bundle.sh."
-  unquarantine "$starter_root/vendor/offline-macos"
-  chmod -R u+rwX,go+rX "$starter_root/vendor/offline-macos"
-  python_usable "$payload_python_dir/bin/python3" || die "The bundled Python ($payload_python_dir) does not run on this Mac (macOS 11+ required)."
-  lock_py="$payload_python_dir/bin/python3"
-  payload="$starter_root/$(lock_value "$lock_py" offlineMacos.payload)"
-  pinned_version="$(lock_value "$lock_py" specifyCli.version)"
-  [[ -z "$specify_version" || "$specify_version" == "$pinned_version" ]] || die "Offline payload only contains Spec Kit CLI $pinned_version."
-  specify_version="$pinned_version"
-
-  # Integrity: every listed file matches, and nothing unlisted outside python/ (uv would use an extra wheel).
+  # Verify the payload before running anything from it: the bundled Python reads the lock file
+  # below. Only shasum (Perl, part of macOS), find and awk are used until then. The payload
+  # folder is fixed (prerequisites.lock.json offlineMacos.payload; checked once Python runs).
+  payload="$starter_root/vendor/offline-macos"
   [[ -f "$payload/SHA256SUMS.txt" ]] || die "Offline payload has no SHA256SUMS.txt. Use the zip built by build-offline-bundle.sh."
+  grep -q '  python/' "$payload/SHA256SUMS.txt" || die "SHA256SUMS.txt does not cover the bundled Python. Rebuild the offline zip with the current build-offline-bundle.sh (older zips did not checksum python/)."
+  unquarantine "$payload"
+  # Integrity: every listed file matches; nothing unlisted (uv would use an extra wheel); symlinks
+  # (bin/python3 -> python3.12) stay inside their folder. Skip rules match payload_manifest in
+  # build-offline-bundle.sh: __pycache__ and *.pdb are not listed.
   problems="$(cd "$payload" && {
     shasum -a 256 -c SHA256SUMS.txt 2>/dev/null | grep -v ': OK$' || true
-    find . -type f ! -path './python/*' ! -name SHA256SUMS.txt ! -name .DS_Store | sed 's|^\./||' | while IFS= read -r file; do
-      grep -qF "  $file" SHA256SUMS.txt || echo "not in SHA256SUMS.txt: $file"
+    find . -name __pycache__ -type d -prune -o -type f ! -name SHA256SUMS.txt ! -name .DS_Store ! -name '*.pdb' -print \
+      | sed 's|^\./||' | awk 'NR == FNR { sub(/^[0-9a-fA-F]+  /, ""); listed[$0] = 1; next } !($0 in listed) { print "not in SHA256SUMS.txt: " $0 }' SHA256SUMS.txt -
+    find . -type l | while IFS= read -r link; do
+      target="$(readlink "$link")"
+      if [[ -z "$target" || "$target" == */* ]]; then echo "symlink leaves its folder: ${link#./}"; fi
     done
   })"
   [[ -z "$problems" ]] || die "Offline payload failed integrity verification:
 $(printf '%s\n' "$problems" | head -10)
 Re-extract the offline zip or rebuild it with build-offline-bundle.sh."
   step "Offline payload verified: $(grep -c . "$payload/SHA256SUMS.txt") files match SHA256SUMS.txt"
+  chmod -R u+rwX,go+rX "$payload"
+
+  case "$arch" in arm64) py_arch=aarch64 ;; *) py_arch=x86_64 ;; esac
+  payload_python_dir="$(find "$payload/python" -maxdepth 1 -type d -name "cpython-*-macos-$py_arch-none" 2>/dev/null | head -1)"
+  [[ -n "$payload_python_dir" ]] || die "Offline payload has no Python for $arch in vendor/offline-macos/python. Use the macOS offline zip built by build-offline-bundle.sh."
+  python_usable "$payload_python_dir/bin/python3" || die "The bundled Python ($payload_python_dir) does not run on this Mac (macOS 11+ required)."
+  lock_py="$payload_python_dir/bin/python3"
+  [[ "$starter_root/$(lock_value "$lock_py" offlineMacos.payload)" == "$payload" ]] || die "prerequisites.lock.json names another offline payload than vendor/offline-macos."
+  pinned_version="$(lock_value "$lock_py" specifyCli.version)"
+  [[ -z "$specify_version" || "$specify_version" == "$pinned_version" ]] || die "Offline payload only contains Spec Kit CLI $pinned_version."
+  specify_version="$pinned_version"
   step "Offline mode: using bundled payload $payload ($arch)"
 else
   lock_py=""
@@ -193,7 +202,12 @@ if [[ "$offline" == "1" ]]; then
   # extracted bundle is deleted. No spaces in the path (venv launchers dislike them).
   python_home="$HOME/.local/share/full-speckit/$(basename "$payload_python_dir")"
   bundled_python="$python_home/bin/python3"
-  if [[ -x "$bundled_python" ]] && python_usable "$bundled_python"; then
+  # Fingerprint of this payload's interpreter: a copy made from another payload (or changed
+  # since) is replaced.
+  python_rel="python/$(basename "$payload_python_dir")/"
+  python_stamp="$(grep -F "  $python_rel" "$payload/SHA256SUMS.txt" | LC_ALL=C sort | shasum -a 256 | cut -d' ' -f1)"
+  stamp_file="$python_home/.full-speckit-payload.sha256"
+  if [[ -x "$bundled_python" && "$(cat "$stamp_file" 2>/dev/null)" == "$python_stamp" ]] && python_usable "$bundled_python"; then
     step "Bundled Python present: $python_home"
   elif [[ "$dry_run" == "1" ]]; then
     plan cp -R "$payload_python_dir" "$python_home"
@@ -204,6 +218,7 @@ if [[ "$offline" == "1" ]]; then
     cp -R "$payload_python_dir" "$python_home"
     unquarantine "$python_home"
     python_usable "$bundled_python" || die "Bundled Python at $python_home is not runnable."
+    printf '%s\n' "$python_stamp" > "$stamp_file"
   fi
 fi
 
@@ -217,6 +232,12 @@ if [[ -z "$installed_version" ]] || ! version_ge "$installed_version" "$min_vers
 if [[ "$need_specify" == "1" ]]; then
   package="$(lock_value "$lock_py" specifyCli.package)"
   args=(tool install --force "$package==$specify_version")
+  # Same dependency set as the offline payload (requirements/offline-<platform>.txt, with hashes),
+  # online too, unless another CLI version was requested.
+  constraints="$starter_root/requirements/offline-$(lock_value "$lock_py" "offlineMacos.arches.$arch.wheelPlatform").txt"
+  if [[ -f "$constraints" && "$specify_version" == "$(lock_value "$lock_py" specifyCli.version)" ]]; then
+    args+=(--constraints "$constraints")
+  fi
   if [[ "$offline" == "1" ]]; then
     args+=(--offline --no-index --find-links "$payload/wheels" --python "$bundled_python")
   fi

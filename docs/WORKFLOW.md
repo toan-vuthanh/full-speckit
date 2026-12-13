@@ -72,7 +72,7 @@ py -3 .specify\harness\run_workflow.py run "Mô tả feature"
 python3 .specify/harness/run_workflow.py run "Mô tả feature"
 ```
 
-Tùy chọn: `--name <tên-ngắn>` đặt tên branch, `--in-place` chạy ngay trong checkout hiện tại, `--interactive` duyệt gate ngay trong terminal, `--dry-run` chỉ in các lệnh sẽ chạy, `-i KEY=VALUE` truyền thêm input.
+Tùy chọn: `--name <tên-ngắn>` đặt tên branch, `--in-place` chạy ngay trong checkout hiện tại, `--interactive` duyệt gate ngay trong terminal, `--dry-run` chỉ in các lệnh sẽ chạy, `-i KEY=VALUE` truyền thêm input. `--include <đường dẫn>` chép một file chưa commit của project (ví dụ báo cáo intake) vào worktree.
 
 Input `integration` mặc định `auto`, dùng agent đã cài cho project. CLI của agent (`claude`, `codex` hoặc `copilot`) phải có trên PATH và đã đăng nhập. Chính sách (worktree, mạng, lệnh bị chặn) cấu hình trong `workflowRuns` của harness: xem [HARNESS.md](HARNESS.md#6-workflow-chạy-dưới-harness).
 
@@ -101,6 +101,8 @@ Mỗi lần `resume` chạy tiếp tới gate kế tiếp và dừng lại. Verd
 Khi một bước thất bại (ví dụ `check-spec` báo thiếu `spec.md`), run ở trạng thái `failed`. Khắc phục nguyên nhân (quyền, hook, lỗi agent) rồi `run_workflow.py resume <run_id>` để chạy lại từ bước đó.
 
 Khi xong: đẩy branch và mở PR từ worktree (agent không được `git push`), sau đó `git worktree remove <đường dẫn>`. Muốn bỏ kết quả: `git worktree remove --force <đường dẫn>` và `git branch -D <branch>`.
+
+`python3 .specify/harness/run_workflow.py cleanup` xóa các worktree và branch của những lần chạy đã merge vào branch hiện tại, không còn thay đổi chưa commit hay lần chạy chưa xong; các worktree khác được liệt kê kèm lý do giữ lại (`--dry-run` để xem trước, `--force` để xóa luôn).
 
 ## Chạy thủ công (không qua launcher)
 

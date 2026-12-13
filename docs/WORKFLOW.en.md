@@ -72,7 +72,7 @@ py -3 .specify\harness\run_workflow.py run "Feature description"
 python3 .specify/harness/run_workflow.py run "Feature description"
 ```
 
-Options: `--name <short-name>` sets the branch name, `--in-place` runs directly in the current checkout, `--interactive` approves gates right in the terminal, `--dry-run` only prints the commands that would run, `-i KEY=VALUE` passes extra input.
+Options: `--name <short-name>` sets the branch name, `--in-place` runs directly in the current checkout, `--interactive` approves gates right in the terminal, `--dry-run` only prints the commands that would run, `-i KEY=VALUE` passes extra input. `--include <path>` copies an uncommitted project file (such as an intake report) into the worktree.
 
 The `integration` input defaults to `auto`, which uses the agent installed for the project. The agent's CLI (`claude`, `codex` or `copilot`) must be on PATH and logged in. The policy (worktree, network, blocked commands) is configured in the harness's `workflowRuns`: see [HARNESS.en.md](HARNESS.en.md#6-workflows-run-under-the-harness).
 
@@ -101,6 +101,8 @@ Each `resume` continues to the next gate and stops there. Verdicts for gates alr
 When a step fails (for example `check-spec` reports that `spec.md` is missing), the run is in the `failed` state. Fix the cause (permissions, hook, agent error), then `run_workflow.py resume <run_id>` to rerun from that step.
 
 When done: push the branch and open a PR from the worktree (the agent is not allowed to `git push`), then `git worktree remove <path>`. To discard the result: `git worktree remove --force <path>` and `git branch -D <branch>`.
+
+`python3 .specify/harness/run_workflow.py cleanup` removes the run worktrees and branches that are merged into the current branch and hold no uncommitted change or unfinished run; it lists the others and why they were kept (`--dry-run` to preview, `--force` to remove them anyway).
 
 ## Running manually (without the launcher)
 

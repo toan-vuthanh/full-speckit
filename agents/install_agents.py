@@ -9,9 +9,9 @@ import argparse
 import copy
 import fnmatch
 import json
+import os
 import pathlib
 import re
-import shutil
 import sys
 
 STARTER_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -166,7 +166,24 @@ def validate_harness(harness):
         for tier in (policy.get("tier"), policy.get("budget", {}).get("maxTier")):
             if tier is not None and tier not in order:
                 fail(f"policy '{policy_id}' uses unknown tier '{tier}'")
+        # Wrong types would silently widen or drop a policy: "agents": "speckit-role-*" is read
+        # character by character, and "enabled": "false" is truthy.
+        if "enabled" in policy and not isinstance(policy["enabled"], bool):
+            fail(f"policy '{policy_id}' enabled must be true or false")
+        for key in ("agents", "profiles", "integrations"):
+            if key in policy and not is_string_list(policy[key]):
+                fail(f"policy '{policy_id}' {key} must be a list of names")
+        for key in ("mcp", "tools"):
+            if key in policy:
+                if not isinstance(policy[key], dict) or set(policy[key]) - {"deny"}:
+                    fail(f"policy '{policy_id}' {key} must be an object with a 'deny' list")
+                if "deny" in policy[key] and not (policy[key]["deny"] == [] or is_string_list(policy[key]["deny"])):
+                    fail(f"policy '{policy_id}' {key}.deny must be a list of names")
+        if "audit" in policy and not isinstance(policy["audit"], bool):
+            fail(f"policy '{policy_id}' audit must be true or false")
         access = policy.get("access", {})
+        if not isinstance(access, dict):
+            fail(f"policy '{policy_id}' access must be an object")
         unknown = set(access) - ACCESS_KEYS
         if unknown:
             fail(f"policy '{policy_id}' access has unknown keys: {', '.join(sorted(unknown))}")
@@ -317,6 +334,37 @@ def code_list(items):
     return ", ".join(f"`{item}`" for item in items)
 
 
+def missing_extension_skills(target):
+    """Skills of lock extensions that are not installed in the project (e.g. online-only ones after --offline)."""
+    lock = json.loads(read_text(STARTER_ROOT / "extensions.lock.json"))
+    missing = {}
+    for entry in lock.get("extensions", []):
+        if entry.get("bundled"):
+            continue
+        if not (target / ".specify" / "extensions" / entry["id"] / "extension.yml").is_file():
+            for skill in entry.get("skills", []):
+                missing[skill] = entry["id"]
+    return missing
+
+
+def unavailable_section(body, missing):
+    """A note telling the agent to skip steps whose skills are not installed; empty when none are referenced."""
+    used = sorted({skill for skill in missing if re.search(r"\b" + re.escape(skill) + r"\b", body)})
+    if not used:
+        return ""
+    extensions = sorted({missing[skill] for skill in used})
+    return "\n".join([
+        "## Extension chưa cài / Extensions not installed",
+        "",
+        f"Project này chưa cài extension: {', '.join(extensions)} (không thuộc profile này, hoặc là extension online-only bị bỏ qua khi cài offline). "
+        f"Bỏ qua mọi bước dùng các skill sau, ghi \"skipped: extension not installed\" vào báo cáo và tiếp tục bước kế tiếp: {code_list(used)}.",
+        "",
+        f"This project does not have these extensions installed: {', '.join(extensions)} (not part of this profile, or online-only and skipped by an offline install). "
+        "Skip every step that uses the skills above, record \"skipped: extension not installed\" in the report, and continue with the next step. "
+        "Online-only extensions are added by re-running the installer online; others by choosing a profile that includes them.",
+    ])
+
+
 def harness_section(agent_id, rules, harness, integration, tools_allowlist, session_rules, closed):
     order = harness["tierOrder"]
     claude = integration == "claude"
@@ -432,6 +480,10 @@ def pre_tool_matchers(rules, session_rules=()):
     if matchers or rules["denyReadPaths"]:
         # Shell commands can still name secret files, which permissions.deny does not see.
         matchers += SHELL_TOOLS
+    if rules["mcpDeny"]:
+        # permissions.deny only matches the exact server name; claude.ai connectors and plugin
+        # servers carry a prefix (mcp__claude_ai_Atlassian__...), which the hook also checks.
+        matchers.append("mcp__.*")
     return matchers
 
 
@@ -451,6 +503,11 @@ def workflow_claude_settings(rules, runs, session_rules, closed, timeout=DEFAULT
         deny += [tool for tool in ("WebFetch", "WebSearch") if tool not in deny]
     deny += [tool for tool in rules["toolsDeny"] if tool not in deny]
     deny += [f"mcp__{server}" for server in rules["mcpDeny"] if f"mcp__{server}" not in deny]
+    # Defence in depth: Claude Code itself refuses edits of protected paths (Edit rules cover every
+    # file-editing tool), even if the hook cannot run.
+    for pattern in rules["denyWritePaths"]:
+        if not pattern.startswith(("~/", "$TMP/")) and f"Edit({pattern})" not in deny:
+            deny.append(f"Edit({pattern})")
     settings = {"permissions": {"defaultMode": "acceptEdits", "allow": list(SHELL_TOOLS), "deny": deny}}
     hooks = {}
     matchers = pre_tool_matchers(rules, session_rules)
@@ -540,7 +597,14 @@ def write_file(path, content, dry_run, label):
         print(f"DRY-RUN: write {label}")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content.encode("utf-8"))
+    # Atomic: a hook reading effective.json, or a crash, never sees a half-written file.
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_bytes(content.encode("utf-8"))
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 
 def read_json(path):
@@ -614,6 +678,7 @@ def main():
     session_rules = session_read_deny(args.profile, harness) if args.integration == "claude" else []
     mcp_servers = copilot_mcp_servers(target) if args.integration == "copilot" else []
     effective_agents = {}
+    missing_skills = missing_extension_skills(target)
 
     print(f"[Full Speckit] Installing {len(agent_ids)} agents for '{args.integration}' into {settings['directory']}")
     for agent_id in agent_ids:
@@ -629,7 +694,10 @@ def main():
         rules = effective_rules(agent_id, args.profile, args.integration, harness)
         effective_agents[agent_id] = rules
         tools_allowlist = copilot_tools(rules, mcp_servers) if args.integration == "copilot" else None
-        body = "\n\n".join([match.group("body").strip(), shared, harness_section(agent_id, rules, harness, args.integration, tools_allowlist, session_rules, closed)]) + "\n"
+        unavailable = unavailable_section(match.group("body"), missing_skills)
+        if unavailable:
+            print(f"[Full Speckit] {agent_id}: steps using extensions that are not installed are marked to be skipped")
+        body = "\n\n".join([part for part in (match.group("body").strip(), unavailable) if part] + [shared, harness_section(agent_id, rules, harness, args.integration, tools_allowlist, session_rules, closed)]) + "\n"
         body = body.replace("{{INVOKE}}", settings["invoke"]).replace("{{SKILLS_DIR}}", settings["skills"])
         content = render(agent_id, description.group("d"), body, rules, harness, args.integration, notice, tools_allowlist, closed, session_rules)
 
@@ -660,7 +728,8 @@ def main():
     write_file(harness_dir / "effective.json", json.dumps(effective, ensure_ascii=False, indent=2) + "\n", args.dry_run, ".specify/harness/effective.json")
     launcher = read_text(STARTER_ROOT / "harness" / "hooks" / "run-hook.sh")
     configured = runtime.get("hookPython")
-    launcher = launcher.replace("# @@CONFIGURED_PYTHON@@", f"run_now {configured}" if configured else "# runtime.hookPython: not set")
+    # sh drops unquoted backslashes (C:\Python\python.exe -> C:Pythonpython.exe); Git Bash accepts '/'.
+    launcher = launcher.replace("# @@CONFIGURED_PYTHON@@", f"run_now {configured.replace(chr(92), '/')}" if configured else "# runtime.hookPython: not set")
     write_file(target / HOOK_LAUNCHER, launcher, args.dry_run, HOOK_LAUNCHER)
     settings_json = workflow_claude_settings(workflow_rules, runs, session_read_deny(args.profile, harness), closed, hook_timeout(harness))
     write_file(target / WORKFLOW_CLAUDE_SETTINGS, json.dumps(settings_json, ensure_ascii=False, indent=2) + "\n", args.dry_run, WORKFLOW_CLAUDE_SETTINGS)
@@ -668,8 +737,9 @@ def main():
         print("DRY-RUN: write .specify/harness/hooks/harness_hook.py")
         print("DRY-RUN: write .specify/harness/run_workflow.py")
     else:
-        shutil.copyfile(STARTER_ROOT / "harness" / "hooks" / "harness_hook.py", harness_dir / "hooks" / "harness_hook.py")
-        shutil.copyfile(STARTER_ROOT / "harness" / "run_workflow.py", harness_dir / "run_workflow.py")
+        # Through write_file (atomic): a running agent's hook never loads a half-copied file.
+        write_file(harness_dir / "hooks" / "harness_hook.py", read_text(STARTER_ROOT / "harness" / "hooks" / "harness_hook.py"), False, "")
+        write_file(harness_dir / "run_workflow.py", read_text(STARTER_ROOT / "harness" / "run_workflow.py"), False, "")
     # Keep LF line endings for the sh launcher when the project uses core.autocrlf.
     write_file(harness_dir / ".gitattributes", "*.sh text eol=lf\n*.py text eol=lf\n", args.dry_run, ".specify/harness/.gitattributes")
     if not overrides_path.exists():

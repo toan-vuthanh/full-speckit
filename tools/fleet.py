@@ -16,6 +16,8 @@ import argparse
 import json
 import os
 import pathlib
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,12 +27,18 @@ STAMP = pathlib.Path(".specify") / "full-speckit" / "install.json"
 SKIP = {".git", "node_modules", ".venv", "venv", "dist", "build", "target", "__pycache__"}
 
 
+TRACE_TIMEOUT = 120
+
+
 def version_key(text):
-    parts = []
-    for piece in str(text).split("."):
-        digits = "".join(character for character in piece if character.isdigit())
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts + [0] * (3 - len(parts)))
+    """Semantic-version order: 4.0.0-rc1 < 4.0.0 < 4.0.1; unreadable versions sort first."""
+    match = re.match(r"^\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?", str(text))
+    if not match:
+        return (0, 0, 0, 0, ())
+    major, minor, patch, pre = match.groups()
+    # A pre-release sorts before its release; its identifiers compare numerically when numeric.
+    pre_key = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in pre.split(".")) if pre else ()
+    return (int(major), int(minor or 0), int(patch or 0), 0 if pre else 1, pre_key)
 
 
 def find_projects(roots, depth):
@@ -68,14 +76,16 @@ def last_line(path):
 
 
 def trace_errors(project):
-    script = project / ".specify" / "full-speckit" / "trace.py"
-    if not script.is_file() or not (project / "specs").is_dir():
+    # This bundle's trace.py, never the project's copy: a scan must not run code from the
+    # repositories it inspects.
+    script = STARTER / "tools" / "trace.py"
+    if not (project / "specs").is_dir():
         return None
-    result = subprocess.run([sys.executable, str(script), "--project", str(project), "check", "--json"],
-                            capture_output=True, text=True, encoding="utf-8")
     try:
+        result = subprocess.run([sys.executable, "-I", str(script), "--project", str(project), "check", "--json"],
+                                capture_output=True, text=True, encoding="utf-8", timeout=TRACE_TIMEOUT)
         return sum(finding["level"] == "error" for finding in json.loads(result.stdout))
-    except ValueError:
+    except (subprocess.TimeoutExpired, ValueError, TypeError, KeyError):
         return None
 
 
@@ -145,7 +155,7 @@ def command_upgrade(args):
         command = installer_command(project, stamp, args.offline)
         print(f"[fleet] {project}: {stamp.get('version')} -> {(STARTER / 'VERSION').read_text(encoding='utf-8').strip()}")
         if args.dry_run:
-            print("        " + " ".join(f'"{part}"' if " " in part else part for part in command))
+            print("        " + (subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)))
             continue
         if subprocess.run(command).returncode != 0:
             print(f"[fleet] {project}: installer failed")

@@ -1,6 +1,10 @@
 # Full Speckit: requirement traceability and spec/code drift check for pull requests.
 # Copy to .github/workflows/speckit-trace.yml in the project. Remove --strict to report
 # untested requirements and code-without-spec changes as warnings instead of errors.
+#
+# The check runs trace.py from the base branch, so a pull request cannot weaken the check by
+# editing .specify/full-speckit/trace.py. Actions are pinned by commit; let Dependabot
+# (package-ecosystem: github-actions) propose updates.
 name: speckit-trace
 
 on:
@@ -12,22 +16,33 @@ permissions:
 jobs:
   trace:
     runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Take trace.py from the base branch
+        run: |
+          if git cat-file -e "origin/$BASE_REF:.specify/full-speckit/trace.py" 2>/dev/null; then
+            git show "origin/$BASE_REF:.specify/full-speckit/trace.py" > "$RUNNER_TEMP/trace.py"
+          else
+            echo "::warning::trace.py is not on $BASE_REF yet; using the copy from this pull request."
+            cp .specify/full-speckit/trace.py "$RUNNER_TEMP/trace.py"
+          fi
       - name: Trace check
-        run: python .specify/full-speckit/trace.py check --base "origin/${{ github.base_ref }}" --strict
+        run: python -I "$RUNNER_TEMP/trace.py" --project . check --base "origin/$BASE_REF" --strict
       - name: Evidence for changed features
         if: always()
         run: |
-          for feature in $(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- specs | cut -d/ -f2 | sort -u); do
-            [ -f "specs/$feature/spec.md" ] && python .specify/full-speckit/trace.py evidence "$feature"
+          git diff --name-only "origin/$BASE_REF...HEAD" -- specs | cut -d/ -f2 | sort -u | while IFS= read -r feature; do
+            if [ -f "specs/$feature/spec.md" ]; then python -I "$RUNNER_TEMP/trace.py" --project . evidence "$feature"; fi
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: speckit-evidence

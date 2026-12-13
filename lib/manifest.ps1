@@ -233,3 +233,49 @@ function Test-LockBundled($Entry) {
     # Bundled extensions ship inside the Spec Kit CLI and install without a directory.
     return [bool]($Entry.PSObject.Properties["bundled"] -and $Entry.bundled)
 }
+
+function Get-TreeSha256([string]$Path) {
+    <#
+    Content hash of an extension folder (contentSha256 in extensions.lock.json); same rule as
+    lib/tree_hash.py: .git/__pycache__ folders and .DS_Store files are skipped, CRLF is read as
+    LF, and "<file sha256>  <relative path>`n" lines sorted by ordinal path are hashed.
+    #>
+    $rootFull = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $entries = @{}
+        foreach ($file in Get-ChildItem -LiteralPath $rootFull -Recurse -File -Force) {
+            $relative = $file.FullName.Substring($rootFull.Length + 1).Replace('\', '/')
+            $segments = $relative.Split('/')
+            if ($file.Name -eq ".DS_Store" -or ($segments | Select-Object -SkipLast 1 | Where-Object { $_ -eq ".git" -or $_ -eq "__pycache__" })) { continue }
+            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+            $normalized = New-Object IO.MemoryStream ($bytes.Length)
+            $start = 0
+            $index = [Array]::IndexOf($bytes, [byte]13, 0)
+            while ($index -ge 0 -and $index -lt $bytes.Length - 1) {
+                if ($bytes[$index + 1] -eq 10) {
+                    $normalized.Write($bytes, $start, $index - $start)
+                    $start = $index + 1
+                }
+                $index = [Array]::IndexOf($bytes, [byte]13, $index + 1)
+            }
+            $normalized.Write($bytes, $start, $bytes.Length - $start)
+            $entries[$relative] = ([BitConverter]::ToString($sha.ComputeHash($normalized.ToArray())) -replace '-', '').ToLowerInvariant()
+        }
+        $keys = [string[]]@($entries.Keys)
+        [Array]::Sort($keys, [StringComparer]::Ordinal)
+        $manifest = New-Object Text.StringBuilder
+        foreach ($key in $keys) { [void]$manifest.Append($entries[$key]).Append("  ").Append($key).Append("`n") }
+        return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($manifest.ToString()))) -replace '-', '').ToLowerInvariant()
+    }
+    finally { $sha.Dispose() }
+}
+
+function Assert-LockContent($Entry, [string]$Folder) {
+    # Throws when a vendored/mirrored extension folder differs from contentSha256 in the lock.
+    if (-not ($Entry.PSObject.Properties["contentSha256"] -and $Entry.contentSha256)) { return }
+    $actual = Get-TreeSha256 $Folder
+    if ($actual -ne ([string]$Entry.contentSha256).ToLowerInvariant()) {
+        throw "Content of $Folder does not match extensions.lock.json for '$($Entry.id)' (expected $($Entry.contentSha256), got $actual). Re-extract the bundle; maintainers: refresh the mirror and the lock with upgrade-bundle.ps1."
+    }
+}
